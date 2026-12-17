@@ -1,20 +1,25 @@
 {
   "name": "trade-logger",
   "productName": "Trade Logger",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Registrar tus operaciones de bolsa y ver tu cartera",
   "author": "otuscodex",
   "license": "MIT",
   "private": true,
   "main": "./out/main/index.js",
-  "repository": { "type": "git", "url": "https://github.com/otuscodex/trade-logger.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/otuscodex/trade-logger.git"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dist": "electron-vite build && electron-builder --win --publish never"
   },
-  "dependencies": { "electron-updater": "^6.8.11" },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
@@ -32,10 +37,18 @@
   "build": {
     "appId": "com.otuscodex.tradelogger",
     "productName": "Trade Logger",
-    "directories": { "output": "release", "buildResources": "build" },
-    "files": ["out/**/*", "package.json"],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "TradeLogger-Setup-${version}.${ext}",
       "icon": "build/icon.png"
     },
@@ -48,7 +61,12 @@
       "shortcutName": "Trade Logger"
     },
     "publish": [
-      { "provider": "github", "owner": "otuscodex", "repo": "trade-logger", "releaseType": "release" }
+      {
+        "provider": "github",
+        "owner": "otuscodex",
+        "repo": "trade-logger",
+        "releaseType": "release"
+      }
     ]
   }
 }
