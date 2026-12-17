@@ -1,0 +1,30 @@
+# Dependencias y builds
+node_modules/
+out/
+dist/
+release/
+*.log
+
+# Entorno y configuración local (nunca subir)
+.env
+.env.*
+*.local.json
+settings.json
+config.local.*
+
+# DATOS PERSONALES: nunca subir datos del usuario
+inbox/
+data/
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.tif
+*.tiff
+!build/**/*.png
+!docs/**/*.png
+
+# Sistema
+.DS_Store
+Thumbs.db
