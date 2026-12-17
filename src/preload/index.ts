@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
 import type { BuyInput, LotPatch, SellInput } from '../shared/positions'
+import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
 import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 
 const api = {
@@ -26,6 +27,10 @@ const api = {
   refreshPrices: (symbols: string[]): Promise<PricesState> => ipcRenderer.invoke('prices:refresh', symbols),
   lookupTicker: (symbol: string): Promise<LookupResult> => ipcRenderer.invoke('prices:lookup', symbol),
   ecbRate: (currency: string, date: string): Promise<RateResult> => ipcRenderer.invoke('fx:ecb', currency, date),
+  interpret: (text: string): Promise<InterpretResult> => ipcRenderer.invoke('assistant:interpret', text),
+  getKeyStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:key-status'),
+  saveKey: (key: string): Promise<SaveKeyResult> => ipcRenderer.invoke('assistant:save-key', key),
+  deleteKey: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:delete-key'),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)
     ipcRenderer.on('update:status', listener)

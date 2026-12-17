@@ -1,7 +1,7 @@
 {
   "name": "trade-logger",
   "productName": "Trade Logger",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Registrar tus operaciones de bolsa y ver tu cartera",
   "author": "otuscodex",
   "license": "MIT",
@@ -18,9 +18,11 @@
     "dist": "electron-vite build && electron-builder --win --publish never"
   },
   "dependencies": {
+    "@napi-rs/keyring": "^2.1.3",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

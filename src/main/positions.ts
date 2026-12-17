@@ -301,6 +301,10 @@ function run(fn: () => PositionsFile): PositionsResult {
   }
 }
 
+export function listPositions(): PositionsResult {
+  return run(load)
+}
+
 export function registerPositionsIpc(): void {
   ipcMain.handle('positions:list', () => run(load))
   ipcMain.handle('positions:buy', (_e, input: BuyInput) => run(() => buy(input)))

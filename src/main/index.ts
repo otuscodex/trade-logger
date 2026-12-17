@@ -5,6 +5,7 @@ import { autoUpdater } from 'electron-updater'
 import { registerWorkspaceIpc } from './workspace'
 import { registerPositionsIpc } from './positions'
 import { registerPricesIpc } from './prices'
+import { registerAssistantIpc } from './assistant'
 
 export type UpdateStatus =
   | { state: 'idle' }
@@ -113,6 +114,7 @@ ipcMain.handle('app:version', () => app.getVersion())
 registerWorkspaceIpc(() => mainWindow)
 registerPositionsIpc()
 registerPricesIpc()
+registerAssistantIpc()
 ipcMain.handle('update:get-status', () => lastStatus)
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged) return

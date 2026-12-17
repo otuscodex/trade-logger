@@ -70,6 +70,6 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
-export function Alert({ tone = 'danger', children }: { tone?: 'danger' | 'warning'; children: ReactNode }) {
+export function Alert({ tone = 'danger', children }: { tone?: 'danger' | 'warning' | 'success'; children: ReactNode }) {
   return <div className={`alert alert-${tone}`} role="alert">{children}</div>
 }
