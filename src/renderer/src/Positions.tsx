@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, History, Home, Pencil, Plus, ShoppingCart, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowLeft, CheckCircle2, History, Home, Loader2, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
-  CURRENCIES,
   isOpen,
   lastSale,
   lotCost,
@@ -17,6 +16,7 @@ import {
   type PositionsFile,
   type SellInput
 } from '../../shared/positions'
+import type { PriceQuote, PricesState } from '../../shared/prices'
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { formatDate, formatMoney, formatQuantity, numberToInput, parseNumber, today } from './format'
 import logo from './assets/logo.svg'
@@ -37,6 +37,8 @@ export default function Positions({ onHome }: { onHome: () => void }) {
   const [view, setView] = useState<View>({ kind: 'list' })
   const [showClosed, setShowClosed] = useState(false)
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [prices, setPrices] = useState<PricesState>({ quotes: {}, error: null })
+  const [refreshing, setRefreshing] = useState(false)
 
   const apply = (result: PositionsResult): boolean => {
     if (result.ok) {
@@ -50,7 +52,25 @@ export default function Positions({ onHome }: { onHome: () => void }) {
 
   useEffect(() => {
     api.listPositions().then(apply)
+    api.getPrices().then(setPrices)
   }, [])
+
+  const openSymbols = useMemo(
+    () => (data?.positions ?? []).filter(isOpen).map((p) => p.ticker).sort().join(','),
+    [data]
+  )
+  const refreshPrices = async (): Promise<void> => {
+    if (!openSymbols) return
+    setRefreshing(true)
+    setPrices(await api.refreshPrices(openSymbols.split(',')))
+    setRefreshing(false)
+  }
+  // Al abrir y cada 5 minutos. Los precios llegan con unos 15 minutos de retraso.
+  useEffect(() => {
+    refreshPrices()
+    const t = setInterval(refreshPrices, 5 * 60 * 1000)
+    return () => clearInterval(t)
+  }, [openSymbols])
 
   const close = (): void => {
     setDialog(null)
@@ -71,6 +91,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           <p className="muted">Posiciones por lotes, vendidas siempre en orden FIFO.</p>
         </div>
         <div className="header-actions">
+          <PricesStatus prices={prices} refreshing={refreshing} onRefresh={refreshPrices} />
           <Button variant="ghost" size="sm" onClick={onHome}>
             <Home size={16} /> Inicio
           </Button>
@@ -90,12 +111,14 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       </nav>
 
       {error && !dialog && <Alert>{error}</Alert>}
+      {prices.error && <Alert tone="warning">{prices.error}</Alert>}
 
       {!data ? null : view.kind === 'history' ? (
         <HistoryView entries={data.history} />
       ) : selected ? (
         <PositionDetail
           position={selected}
+          quote={quoteFor(prices, selected)}
           onBack={() => setView({ kind: 'list' })}
           onBuyMore={() => setDialog({ kind: 'buy', position: selected })}
           onSell={() => setDialog({ kind: 'sell', position: selected })}
@@ -122,6 +145,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       ) : (
         <PositionList
           positions={data.positions}
+          prices={prices}
           showClosed={showClosed}
           onToggleClosed={() => setShowClosed((v) => !v)}
           onOpen={(id) => setView({ kind: 'detail', id })}
@@ -181,12 +205,54 @@ function Pnl({ value, currency }: { value: number; currency: string }) {
   return <span className={value > 0 ? 'pnl-up' : 'pnl-down'}>{value > 0 ? '+' : ''}{formatMoney(value, currency)}</span>
 }
 
+function Pct({ value }: { value: number | null }) {
+  if (value === null || !Number.isFinite(value)) return null
+  return <span className={`pct ${value >= 0 ? 'pnl-up' : 'pnl-down'}`}>{value > 0 ? '+' : ''}{value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %</span>
+}
+
+function quoteFor(prices: PricesState, p: Position): PriceQuote | null {
+  const q = prices.quotes[p.ticker.toUpperCase()]
+  // Solo se usa si la divisa coincide con la de la posición.
+  return q && q.currency === p.currency ? q : null
+}
+
+// Valor actual y resultado latente de unos lotes abiertos, descontando comisiones de compra y de venta previstas.
+function latent(lots: Lot[], price: number): { value: number; cost: number; result: number; pct: number } {
+  const shares = lots.reduce((s, l) => s + l.quantity, 0)
+  const cost = lots.reduce((s, l) => s + lotCost(l), 0)
+  const fees = lots.reduce((s, l) => s + l.expectedSellFee, 0)
+  const value = shares * price
+  const result = value - cost - fees
+  return { value, cost, result, pct: cost > 0 ? (result / cost) * 100 : 0 }
+}
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return ''
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (min < 1) return 'ahora mismo'
+  if (min < 60) return `hace ${min} min`
+  const h = Math.round(min / 60)
+  if (h < 24) return `hace ${h} h`
+  return new Date(iso).toLocaleDateString('es-ES')
+}
+
+function PricesStatus({ prices, refreshing, onRefresh }: { prices: PricesState; refreshing: boolean; onRefresh: () => void }) {
+  const last = Object.values(prices.quotes).map((q) => q.fetchedAt).sort().at(-1) ?? null
+  return (
+    <Button variant="ghost" size="sm" onClick={onRefresh} disabled={refreshing} title="Precios de Yahoo Finance, con unos 15 minutos de retraso">
+      {refreshing ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
+      {refreshing ? 'Actualizando…' : last ? `Precios ${timeAgo(last)}` : 'Actualizar precios'}
+    </Button>
+  )
+}
+
 // ---------- Lista ----------
 
 function PositionList({
-  positions, showClosed, onToggleClosed, onOpen, onBuy
+  positions, prices, showClosed, onToggleClosed, onOpen, onBuy
 }: {
   positions: Position[]
+  prices: PricesState
   showClosed: boolean
   onToggleClosed: () => void
   onOpen: (id: string) => void
@@ -196,9 +262,12 @@ function PositionList({
     () =>
       positions
         .filter((p) => showClosed || isOpen(p))
-        .map((p) => ({ p, s: summarize(p) }))
+        .map((p) => {
+          const q = quoteFor(prices, p)
+          return { p, s: summarize(p), q, l: q ? latent(openLots(p), q.price) : null }
+        })
         .sort((a, b) => a.p.ticker.localeCompare(b.p.ticker)),
-    [positions, showClosed]
+    [positions, showClosed, prices]
   )
   const closedCount = positions.filter((p) => !isOpen(p)).length
 
@@ -234,12 +303,15 @@ function PositionList({
               <th className="num">Lotes</th>
               <th className="num">Acciones</th>
               <th className="num">Precio medio</th>
-              <th className="num">Coste abierto</th>
+              <th className="num">Precio actual</th>
+              <th className="num">Coste</th>
+              <th className="num">Valor actual</th>
+              <th className="num">Resultado latente</th>
               <th className="num">Realizado</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ p, s }) => (
+            {rows.map(({ p, s, q, l }) => (
               <tr key={p.id} className="clickable" onClick={() => onOpen(p.id)}>
                 <td>
                   <div className="ticker">{p.ticker}</div>
@@ -249,14 +321,23 @@ function PositionList({
                 <td className="num">{s.openLots > 0 ? s.openLots : <Badge>Cerrada</Badge>}</td>
                 <td className="num">{s.openShares > 0 ? formatQuantity(s.openShares) : '—'}</td>
                 <td className="num">{s.openShares > 0 ? formatMoney(s.averagePrice, p.currency) : '—'}</td>
+                <td className="num">{s.openShares > 0 && q ? formatMoney(q.price, p.currency) : '—'}</td>
                 <td className="num">{s.openShares > 0 ? formatMoney(s.openCost, p.currency) : '—'}</td>
+                <td className="num">{s.openShares > 0 && l ? formatMoney(l.value, p.currency) : '—'}</td>
+                <td className="num">
+                  {s.openShares > 0 && l ? (
+                    <div className="stack"><Pnl value={l.result} currency={p.currency} /><Pct value={l.pct} /></div>
+                  ) : '—'}
+                </td>
                 <td className="num">{p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <p className="muted small table-note">Los precios actuales y la evolución de cada lote llegarán en la próxima versión.</p>
+      <p className="muted small table-note">
+        Precios de Yahoo Finance con unos 15 minutos de retraso. El resultado latente descuenta las comisiones de compra y las de venta previstas.
+      </p>
     </Card>
   )
 }
@@ -264,9 +345,10 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, onBack, onBuyMore, onSell, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onBuyMore, onSell, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
+  quote: PriceQuote | null
   onBack: () => void
   onBuyMore: () => void
   onSell: () => void
@@ -279,6 +361,7 @@ function PositionDetail({
   const nextToSell = openLots(p)[0]?.id
   const sales = [...p.sales].sort((a, b) => b.date.localeCompare(a.date))
   const last = lastSale(p)
+  const l = q && s.openLots ? latent(openLots(p), q.price) : null
 
   return (
     <div className="detail">
@@ -300,7 +383,10 @@ function PositionDetail({
 
       <div className="stats">
         <Stat label="Lotes abiertos" value={`${s.openLots}`} hint={`${formatQuantity(s.openShares)} acciones`} />
-        <Stat label="Precio medio" value={s.openShares ? formatMoney(s.averagePrice, p.currency) : '—'} />
+        <Stat label="Precio actual" value={q ? formatMoney(q.price, p.currency) : '—'}
+          hint={q ? `Precio medio ${s.openShares ? formatMoney(s.averagePrice, p.currency) : '—'} · ${q.marketTime ? new Date(q.marketTime).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : ''}` : 'Sin precio todavía'} />
+        <Stat label="Resultado latente" value={l ? <Pnl value={l.result} currency={p.currency} /> : '—'}
+          hint={l ? `${l.pct >= 0 ? '+' : ''}${l.pct.toLocaleString('es-ES', { maximumFractionDigits: 2 })} % · Valor actual ${formatMoney(l.value, p.currency)}` : undefined} />
         <Stat label="Coste abierto" value={s.openShares ? formatMoney(s.openCost, p.currency) : '—'}
           hint={`Con comisiones de compra. Venta prevista: ${formatMoney(s.expectedSellFees, p.currency)}`} />
         <Stat label="Resultado realizado" value={p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}
@@ -319,6 +405,7 @@ function PositionDetail({
               <th className="num">Coste</th>
               <th className="num">Comisión venta prevista</th>
               {p.currency !== 'EUR' && <th className="num">Tipo BCE</th>}
+              <th className="num">Resultado latente</th>
               <th>Estado</th>
               <th />
             </tr>
@@ -335,6 +422,12 @@ function PositionDetail({
                   <td className="num">{formatMoney(lotCost(lot), p.currency)}</td>
                   <td className="num">{sale ? '—' : formatMoney(lot.expectedSellFee, p.currency)}</td>
                   {p.currency !== 'EUR' && <td className="num">{lot.eurRate ? formatQuantity(lot.eurRate) : <Badge tone="warning">Falta</Badge>}</td>}
+                  <td className="num">
+                    {!sale && q ? (() => {
+                      const r = latent([lot], q.price)
+                      return <div className="stack"><Pnl value={r.result} currency={p.currency} /><Pct value={r.pct} /></div>
+                    })() : '—'}
+                  </td>
                   <td>
                     {sale ? <Badge>Vendido el {formatDate(sale.date)}</Badge>
                       : lot.id === nextToSell ? <Badge tone="info">Siguiente en venderse</Badge>
@@ -464,10 +557,58 @@ function rateValue(raw: string): number | null {
   return raw.trim() ? parseNumber(raw) : null
 }
 
-function RateField({ currency, field }: { currency: string; field: { raw: string; setRaw: (v: string) => void } }) {
+type RateFieldState = ReturnType<typeof useEcbRate>
+
+// Rellena solo el tipo de referencia del BCE para la divisa y la fecha, mientras no se haya escrito a mano.
+function useEcbRate(currency: string, date: string, initial = '', autoAtStart = true) {
+  const [raw, setRawState] = useState(initial)
+  const [manual, setManual] = useState(!autoAtStart)
+  const [note, setNote] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const first = useRef(true)
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      if (!autoAtStart) return
+    } else {
+      setManual(false)
+    }
+    if (currency === 'EUR' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    let cancelled = false
+    setLoading(true)
+    window.trades.ecbRate(currency, date).then((r) => {
+      if (cancelled) return
+      setLoading(false)
+      if (r.ok) {
+        setRawState((prev) => (manualRef.current ? prev : numberToInput(r.rate)))
+        setNote(`Tipo BCE del ${formatDate(r.date)}${r.date !== date ? ' (último publicado antes de esa fecha)' : ''}.`)
+      } else {
+        setNote(r.error)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currency, date])
+
+  const manualRef = useRef(manual)
+  manualRef.current = manual
+  const setRaw = (v: string): void => {
+    setManual(true)
+    setRawState(v)
+    setNote('Escrito a mano.')
+  }
+  return { raw, setRaw, loading, note }
+}
+
+function RateField({ currency, field }: { currency: string; field: RateFieldState }) {
   if (currency === 'EUR') return null
   return (
-    <Field label={`Tipo de cambio BCE (1 EUR = … ${currency})`} hint="Tipo de referencia oficial del BCE de ese día (el que publica el Banco de España)">
+    <Field
+      label={`Tipo de cambio BCE (1 EUR = … ${currency})`}
+      hint={field.loading ? 'Consultando el BCE…' : field.note ?? 'Tipo de referencia oficial del BCE (el que publica el Banco de España).'}
+    >
       <input className="input" inputMode="decimal" value={field.raw} onChange={(e) => field.setRaw(e.target.value)} placeholder="Ej.: 1,0842" />
     </Field>
   )
@@ -500,12 +641,37 @@ function BuyDialog({
   const price = useNumberField()
   const fee = useNumberField(lastLot ? numberToInput(lastLot.fee) : '')
   const sellFee = useNumberField(lastLot ? numberToInput(lastLot.expectedSellFee) : '')
-  const rate = useNumberField()
+  const rate = useEcbRate(currency, date)
   const [local, setLocal] = useState<string | null>(null)
+  const [found, setFound] = useState<PriceQuote | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkedTicker, setCheckedTicker] = useState('')
+
+  const check = async (): Promise<void> => {
+    const t = ticker.trim().toUpperCase()
+    if (!t || t === checkedTicker) return
+    setChecking(true)
+    const r = await window.trades.lookupTicker(t)
+    setChecking(false)
+    setCheckedTicker(t)
+    if (r.ok) {
+      setFound(r.quote)
+      setLocal(null)
+      setTicker(r.quote.symbol)
+      setName(r.quote.name)
+      setExchange(r.quote.exchange)
+      setCurrency(r.quote.currency)
+      if (!price.raw) price.setRaw(numberToInput(Number(r.quote.price.toFixed(4))))
+    } else {
+      setFound(null)
+      setLocal(r.error)
+    }
+  }
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
     if (!ticker.trim()) return setLocal('Falta el ticker.')
+    if (!/^[A-Za-z]{3}$/.test(currency)) return setLocal('La divisa debe ser un código de 3 letras (EUR, USD…).')
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
     if (!Number.isInteger(quantity.value) || quantity.value <= 0) return setLocal('La cantidad debe ser un número entero de acciones.')
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
@@ -534,19 +700,39 @@ function BuyDialog({
       >
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
-          <Field label="Ticker">
-            <input className="input" value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} disabled={locked} autoFocus={!locked} placeholder="AAPL" />
+          <Field label="Ticker de Yahoo Finance" hint="Fuera de EE. UU. lleva sufijo: SAN.MC (Madrid), ASML.AS (Ámsterdam)…">
+            <div className="input-with-action">
+              <input
+                className="input"
+                value={ticker}
+                onChange={(e) => { setTicker(e.target.value.toUpperCase()); setFound(null) }}
+                onBlur={() => !locked && check()}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !found && !locked) { e.preventDefault(); check() } }}
+                disabled={locked}
+                autoFocus={!locked}
+                placeholder="AAPL"
+              />
+              {!locked && (
+                <Button type="button" variant="secondary" size="sm" onClick={check} disabled={checking || !ticker.trim()}>
+                  {checking ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
+                </Button>
+              )}
+            </div>
           </Field>
-          <Field label="Bolsa" hint="Opcional, por ejemplo NASDAQ o Madrid">
-            <input className="input" value={exchange} onChange={(e) => setExchange(e.target.value)} disabled={locked} />
+          <Field label="Divisa" hint={locked ? undefined : found ? 'La de la cotización' : 'Se rellena al comprobar el ticker'}>
+            <input className="input" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))} disabled={locked || Boolean(found)} />
           </Field>
-          <Field label="Nombre" hint="Opcional">
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} placeholder="Apple Inc." />
+          {found && (
+            <div className="found span-2">
+              <CheckCircle2 size={16} className="step-icon ok" />
+              <span><strong>{found.name || found.symbol}</strong> · {found.exchange} · {found.currency} · cotiza a {formatMoney(found.price, found.currency)}</span>
+            </div>
+          )}
+          <Field label="Bolsa">
+            <input className="input" value={exchange} onChange={(e) => setExchange(e.target.value)} disabled={locked || Boolean(found)} />
           </Field>
-          <Field label="Divisa">
-            <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={locked}>
-              {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
+          <Field label="Nombre">
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} />
           </Field>
           <Field label="Fecha de compra">
             <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
@@ -584,7 +770,7 @@ function SellDialog({
   const price = useNumberField()
   const selling = open.slice(0, count)
   const fee = useNumberField(numberToInput(selling.reduce((s, l) => s + l.expectedSellFee, 0)))
-  const rate = useNumberField()
+  const rate = useEcbRate(p.currency, date)
   const [local, setLocal] = useState<string | null>(null)
   const shares = selling.reduce((s, l) => s + l.quantity, 0)
   const cost = selling.reduce((s, l) => s + lotCost(l), 0)
@@ -671,7 +857,7 @@ function EditLotDialog({
   const price = useNumberField(numberToInput(lot.price))
   const fee = useNumberField(numberToInput(lot.fee))
   const sellFee = useNumberField(numberToInput(lot.expectedSellFee))
-  const rate = useNumberField(lot.eurRate && p.currency !== 'EUR' ? numberToInput(lot.eurRate) : '')
+  const rate = useEcbRate(p.currency, date, lot.eurRate && p.currency !== 'EUR' ? numberToInput(lot.eurRate) : '', !lot.eurRate)
   const [local, setLocal] = useState<string | null>(null)
 
   const submit = async (e: FormEvent): Promise<void> => {

@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { autoUpdater } from 'electron-updater'
 import { registerWorkspaceIpc } from './workspace'
 import { registerPositionsIpc } from './positions'
+import { registerPricesIpc } from './prices'
 
 export type UpdateStatus =
   | { state: 'idle' }
@@ -111,6 +112,7 @@ function setupAutoUpdater(): void {
 ipcMain.handle('app:version', () => app.getVersion())
 registerWorkspaceIpc(() => mainWindow)
 registerPositionsIpc()
+registerPricesIpc()
 ipcMain.handle('update:get-status', () => lastStatus)
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged) return

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { getPaths } from './workspace'
 import {
-  CURRENCIES,
   lastSale,
 
   openLots,
@@ -112,7 +111,7 @@ function date(value: unknown): string {
 
 function currency(value: unknown): string {
   const v = text(value, 'la divisa', 3).toUpperCase()
-  if (!(CURRENCIES as readonly string[]).includes(v)) throw new UserError('Divisa no admitida.')
+  if (!/^[A-Z]{3}$/.test(v)) throw new UserError('Divisa no válida.')
   return v
 }
 
