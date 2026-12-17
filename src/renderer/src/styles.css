@@ -138,6 +138,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 /* Insignias */
 .badge {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   height: 22px;
   padding: 0 8px;
@@ -245,3 +246,13 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 
 .btn.btn-destructive { background: var(--danger); color: var(--primary-foreground); }
 .btn.btn-destructive:hover:not(:disabled) { background: var(--danger-hover); }
+.alert-warning { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+.stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.pct { font-size: 12px; }
+.input-with-action { display: flex; gap: 8px; align-items: center; }
+.input-with-action .btn { flex-shrink: 0; height: 36px; }
+.span-2 { grid-column: 1 / -1; }
+.found {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px;
+  background: var(--success-bg); border: 1px solid var(--success-border); font-size: 13px;
+}
