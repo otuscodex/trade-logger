@@ -15,6 +15,8 @@ config.local.*
 # DATOS PERSONALES: nunca subir datos del usuario
 inbox/
 data/
+positions.json*
+*.bak
 *.pdf
 *.jpg
 *.jpeg
