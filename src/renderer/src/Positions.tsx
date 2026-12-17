@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, CheckCircle2, History, Home, Loader2, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, History, Home, Loader2, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -17,18 +17,24 @@ import {
   type SellInput
 } from '../../shared/positions'
 import type { PriceQuote, PricesState } from '../../shared/prices'
+import type { Proposal } from '../../shared/assistant'
+import Settings from './Settings'
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { formatDate, formatMoney, formatQuantity, numberToInput, parseNumber, today } from './format'
 import logo from './assets/logo.svg'
 
+type BuyInitial = { ticker?: string; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
+type SellInitial = { lots?: number | null; price?: number | null; date?: string | null; fee?: number | null }
+type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
+
 type DialogState =
-  | { kind: 'buy'; position?: Position }
-  | { kind: 'sell'; position: Position }
-  | { kind: 'edit-lot'; position: Position; lot: Lot }
+  | { kind: 'buy'; position?: Position; initial?: BuyInitial; fromAssistant?: boolean }
+  | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
+  | { kind: 'edit-lot'; position: Position; lot: Lot; initial?: LotInitial; fromAssistant?: boolean }
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' }
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'settings' }
 
 export default function Positions({ onHome }: { onHome: () => void }) {
   const api = window.trades
@@ -80,6 +86,57 @@ export default function Positions({ onHome }: { onHome: () => void }) {
     if (apply(await p)) setDialog(null)
   }
 
+  // Convierte una propuesta del intérprete en el formulario correspondiente, ya relleno.
+  const openProposal = (proposal: Proposal): void => {
+    if (!data) return
+    const pos = (id: string) => data.positions.find((p) => p.id === id)
+    switch (proposal.kind) {
+      case 'buy': {
+        const existing = data.positions.find((p) => p.ticker === proposal.ticker)
+        setDialog({ kind: 'buy', position: existing, initial: proposal, fromAssistant: true })
+        break
+      }
+      case 'sell': {
+        const p = pos(proposal.positionId)
+        if (p) setDialog({ kind: 'sell', position: p, initial: proposal, fromAssistant: true })
+        break
+      }
+      case 'edit-lot': {
+        const p = pos(proposal.positionId)
+        const lot = p?.lots.find((l) => l.id === proposal.lotId)
+        if (p && lot) setDialog({ kind: 'edit-lot', position: p, lot, initial: proposal.changes, fromAssistant: true })
+        break
+      }
+      case 'delete-lot': {
+        const p = pos(proposal.positionId)
+        const lot = p?.lots.find((l) => l.id === proposal.lotId)
+        if (p && lot) {
+          setDialog({
+            kind: 'confirm',
+            title: 'Borrar lote',
+            text: `Propuesta: borrar la compra del ${formatDate(lot.date)} de ${lot.quantity} acciones de ${p.ticker}. Quedará anotado en el historial.`,
+            confirm: 'Borrar',
+            action: () => api.deleteLot(p.id, lot.id)
+          })
+        }
+        break
+      }
+      case 'undo-sale': {
+        const p = pos(proposal.positionId)
+        if (p) {
+          setDialog({
+            kind: 'confirm',
+            title: `Deshacer la última venta de ${p.ticker}`,
+            text: 'Los lotes de esa venta volverán a estar abiertos. Quedará anotado en el historial.',
+            confirm: 'Deshacer venta',
+            action: () => api.undoLastSale(p.id)
+          })
+        }
+        break
+      }
+    }
+  }
+
   const selected = view.kind === 'detail' ? data?.positions.find((p) => p.id === view.id) ?? null : null
 
   return (
@@ -92,6 +149,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         </div>
         <div className="header-actions">
           <PricesStatus prices={prices} refreshing={refreshing} onRefresh={refreshPrices} />
+          <Button variant="ghost" size="sm" onClick={() => setView({ kind: 'settings' })}>
+            <SettingsIcon size={16} /> Ajustes
+          </Button>
           <Button variant="ghost" size="sm" onClick={onHome}>
             <Home size={16} /> Inicio
           </Button>
@@ -101,19 +161,26 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         </div>
       </header>
 
+      <AssistantBar onProposal={openProposal} onOpenSettings={() => setView({ kind: 'settings' })} />
+
       <nav className="tabs">
-        <button className={`tab ${view.kind !== 'history' ? 'active' : ''}`} onClick={() => setView({ kind: 'list' })}>
+        <button className={`tab ${view.kind === 'list' || view.kind === 'detail' ? 'active' : ''}`} onClick={() => setView({ kind: 'list' })}>
           <Wallet size={16} /> Posiciones
         </button>
         <button className={`tab ${view.kind === 'history' ? 'active' : ''}`} onClick={() => setView({ kind: 'history' })}>
           <History size={16} /> Historial
+        </button>
+        <button className={`tab ${view.kind === 'settings' ? 'active' : ''}`} onClick={() => setView({ kind: 'settings' })}>
+          <SettingsIcon size={16} /> Ajustes
         </button>
       </nav>
 
       {error && !dialog && <Alert>{error}</Alert>}
       {prices.error && <Alert tone="warning">{prices.error}</Alert>}
 
-      {!data ? null : view.kind === 'history' ? (
+      {!data ? null : view.kind === 'settings' ? (
+        <Settings />
+      ) : view.kind === 'history' ? (
         <HistoryView entries={data.history} />
       ) : selected ? (
         <PositionDetail
@@ -154,15 +221,17 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       )}
 
       {dialog?.kind === 'buy' && (
-        <BuyDialog position={dialog.position} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
+        <BuyDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
       )}
       {dialog?.kind === 'sell' && (
-        <SellDialog position={dialog.position} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
+        <SellDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
       )}
       {dialog?.kind === 'edit-lot' && (
         <EditLotDialog
           position={dialog.position}
           lot={dialog.lot}
+          initial={dialog.initial}
+          fromAssistant={dialog.fromAssistant}
           error={error}
           onClose={close}
           onSubmit={(patch) => submit(api.updateLot(dialog.position.id, dialog.lot.id, patch))}
@@ -243,6 +312,57 @@ function PricesStatus({ prices, refreshing, onRefresh }: { prices: PricesState; 
       {refreshing ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
       {refreshing ? 'Actualizando…' : last ? `Precios ${timeAgo(last)}` : 'Actualizar precios'}
     </Button>
+  )
+}
+
+// ---------- Intérprete ----------
+
+function AssistantBar({ onProposal, onOpenSettings }: { onProposal: (p: Proposal) => void; onOpenSettings: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ text: string; needsKey: boolean } | null>(null)
+
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!text.trim() || busy) return
+    setBusy(true)
+    setMessage(null)
+    const r = await window.trades.interpret(text)
+    setBusy(false)
+    if (r.ok) {
+      setText('')
+      onProposal(r.proposal)
+    } else {
+      setMessage({ text: r.message, needsKey: r.reason === 'no-key' })
+    }
+  }
+
+  return (
+    <form className="assistant card" onSubmit={submit}>
+      <Sparkles size={18} className="assistant-icon" />
+      <input
+        className="assistant-input"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Dime qué has hecho: «He comprado 20 Apple a 182,50 con 4,50 de comisión»…"
+        maxLength={500}
+        disabled={busy}
+      />
+      <Button type="submit" size="sm" disabled={busy || !text.trim()}>
+        {busy ? <Loader2 size={16} className="spin" /> : null} {busy ? 'Interpretando…' : 'Interpretar'}
+      </Button>
+      <p className="assistant-hint muted small">
+        Para dictar, pulsa <kbd>Win</kbd> + <kbd>H</kbd> con el cursor en la caja. Siempre podrás revisar antes de guardar.
+      </p>
+      {message && (
+        <div className="assistant-message">
+          <Alert tone="warning">
+            {message.text}{' '}
+            {message.needsKey && <button type="button" className="link" onClick={onOpenSettings}>Ir a Ajustes</button>}
+          </Alert>
+        </div>
+      )}
+    </form>
   )
 }
 
@@ -623,24 +743,35 @@ function feeValue(raw: string): number {
   return raw.trim() ? parseNumber(raw) : 0
 }
 
+function AssistantNote({ show }: { show?: boolean }) {
+  if (!show) return null
+  return (
+    <div className="assistant-note"><Sparkles size={14} /> Propuesta del intérprete: revisa los datos antes de guardar.</div>
+  )
+}
+
+const n2i = (v: number | null | undefined, fallback = ''): string => (v === null || v === undefined ? fallback : numberToInput(v))
+
 function BuyDialog({
-  position, error, onClose, onSubmit
+  position, initial, fromAssistant, error, onClose, onSubmit
 }: {
   position?: Position
+  initial?: BuyInitial
+  fromAssistant?: boolean
   error: string | null
   onClose: () => void
   onSubmit: (input: BuyInput) => Promise<void>
 }) {
   const lastLot = position ? lotsInFifoOrder(position).at(-1) : undefined
-  const [ticker, setTicker] = useState(position?.ticker ?? '')
+  const [ticker, setTicker] = useState(position?.ticker ?? initial?.ticker ?? '')
   const [exchange, setExchange] = useState(position?.exchange ?? '')
   const [name, setName] = useState(position?.name ?? '')
   const [currency, setCurrency] = useState(position?.currency ?? 'EUR')
-  const [date, setDate] = useState(today())
-  const quantity = useNumberField()
-  const price = useNumberField()
-  const fee = useNumberField(lastLot ? numberToInput(lastLot.fee) : '')
-  const sellFee = useNumberField(lastLot ? numberToInput(lastLot.expectedSellFee) : '')
+  const [date, setDate] = useState(initial?.date ?? today())
+  const quantity = useNumberField(n2i(initial?.quantity))
+  const price = useNumberField(n2i(initial?.price))
+  const fee = useNumberField(n2i(initial?.fee, lastLot ? numberToInput(lastLot.fee) : ''))
+  const sellFee = useNumberField(n2i(initial?.expectedSellFee, lastLot ? numberToInput(lastLot.expectedSellFee) : ''))
   const rate = useEcbRate(currency, date)
   const [local, setLocal] = useState<string | null>(null)
   const [found, setFound] = useState<PriceQuote | null>(null)
@@ -667,6 +798,11 @@ function BuyDialog({
       setLocal(r.error)
     }
   }
+
+  // Si viene del intérprete con un ticker nuevo, se comprueba al abrir.
+  useEffect(() => {
+    if (!position && initial?.ticker) check()
+  }, [])
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
@@ -698,6 +834,7 @@ function BuyDialog({
           </>
         }
       >
+        <AssistantNote show={fromAssistant} />
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
           <Field label="Ticker de Yahoo Finance" hint="Fuera de EE. UU. lleva sufijo: SAN.MC (Madrid), ASML.AS (Ámsterdam)…">
@@ -757,19 +894,22 @@ function BuyDialog({
 }
 
 function SellDialog({
-  position: p, error, onClose, onSubmit
+  position: p, initial, fromAssistant, error, onClose, onSubmit
 }: {
   position: Position
+  initial?: SellInitial
+  fromAssistant?: boolean
   error: string | null
   onClose: () => void
   onSubmit: (input: SellInput) => Promise<void>
 }) {
   const open = openLots(p)
-  const [count, setCount] = useState(1)
-  const [date, setDate] = useState(today())
-  const price = useNumberField()
+  const initialCount = initial?.lots && Number.isInteger(initial.lots) && initial.lots >= 1 ? Math.min(initial.lots, open.length) : 1
+  const [count, setCount] = useState(initialCount)
+  const [date, setDate] = useState(initial?.date ?? today())
+  const price = useNumberField(n2i(initial?.price))
   const selling = open.slice(0, count)
-  const fee = useNumberField(numberToInput(selling.reduce((s, l) => s + l.expectedSellFee, 0)))
+  const fee = useNumberField(n2i(initial?.fee, numberToInput(selling.reduce((s, l) => s + l.expectedSellFee, 0))))
   const rate = useEcbRate(p.currency, date)
   const [local, setLocal] = useState<string | null>(null)
   const shares = selling.reduce((s, l) => s + l.quantity, 0)
@@ -803,6 +943,8 @@ function SellDialog({
           </>
         }
       >
+        <AssistantNote show={fromAssistant} />
+        {initial?.lots && initial.lots > open.length && <Alert tone="warning">Pediste {initial.lots} lotes, pero solo hay {open.length} abiertos.</Alert>}
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
           <Field label="Lotes que vendes" hint={`Tienes ${open.length} abiertos`}>
@@ -844,19 +986,21 @@ function SellDialog({
 }
 
 function EditLotDialog({
-  position: p, lot, error, onClose, onSubmit
+  position: p, lot, initial, fromAssistant, error, onClose, onSubmit
 }: {
   position: Position
   lot: Lot
+  initial?: LotInitial
+  fromAssistant?: boolean
   error: string | null
   onClose: () => void
   onSubmit: (patch: { date: string; quantity: number; price: number; fee: number; expectedSellFee: number; eurRate: number | null }) => Promise<void>
 }) {
-  const [date, setDate] = useState(lot.date)
-  const quantity = useNumberField(String(lot.quantity))
-  const price = useNumberField(numberToInput(lot.price))
-  const fee = useNumberField(numberToInput(lot.fee))
-  const sellFee = useNumberField(numberToInput(lot.expectedSellFee))
+  const [date, setDate] = useState(initial?.date ?? lot.date)
+  const quantity = useNumberField(String(initial?.quantity ?? lot.quantity))
+  const price = useNumberField(numberToInput(initial?.price ?? lot.price))
+  const fee = useNumberField(numberToInput(initial?.fee ?? lot.fee))
+  const sellFee = useNumberField(numberToInput(initial?.expectedSellFee ?? lot.expectedSellFee))
   const rate = useEcbRate(p.currency, date, lot.eurRate && p.currency !== 'EUR' ? numberToInput(lot.eurRate) : '', !lot.eurRate)
   const [local, setLocal] = useState<string | null>(null)
 
@@ -883,6 +1027,7 @@ function EditLotDialog({
           </>
         }
       >
+        <AssistantNote show={fromAssistant} />
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
           <Field label="Fecha de compra">
