@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 // Estructura de la carpeta de datos del usuario:
 //   Trade Logger Data/
+//     positions.json    posiciones, lotes y ventas
 //     settings.json     ajustes de la app
 export const DEFAULT_DATA_FOLDER_NAME = 'Trade Logger Data'
 export const SETTINGS_FILE = 'settings.json'

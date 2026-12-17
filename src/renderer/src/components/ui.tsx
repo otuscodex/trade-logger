@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 
 // Componentes mínimos al estilo shadcn/ui (sin Tailwind): botones, tarjetas e insignias.
 
-type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost'
+type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive'
 type ButtonSize = 'default' | 'sm' | 'lg'
 
 export function Button({
@@ -26,4 +26,50 @@ export function Badge({
   children: ReactNode
 }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
+}
+
+export function Dialog({
+  title,
+  description,
+  onClose,
+  children,
+  footer
+}: {
+  title: string
+  description?: string
+  onClose: () => void
+  children: ReactNode
+  footer: ReactNode
+}) {
+  return (
+    <div className="dialog-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        className="dialog card"
+        role="dialog"
+        aria-modal="true"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
+        <div className="dialog-header">
+          <h2>{title}</h2>
+          {description && <p className="muted">{description}</p>}
+        </div>
+        <div className="dialog-body">{children}</div>
+        <div className="dialog-footer">{footer}</div>
+      </div>
+    </div>
+  )
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  )
+}
+
+export function Alert({ children }: { children: ReactNode }) {
+  return <div className="alert" role="alert">{children}</div>
 }

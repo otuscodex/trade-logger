@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, Circle, Download, FolderOpen, FolderPlus,
+  ArrowRight, CheckCircle2, Circle, Download, FolderOpen, FolderPlus,
   HardDrive, Loader2, RefreshCw, RotateCw, TriangleAlert
 } from 'lucide-react'
 import type { UpdateStatus } from '../../main'
 import type { Paths } from '../../main/workspace'
 import { Badge, Button, Card } from './components/ui'
 import logo from './assets/logo.svg'
+import Positions from './Positions'
 
 type StepState = 'ok' | 'pending' | 'warning' | 'busy'
 
@@ -148,24 +149,9 @@ function Welcome({ onEnter }: { onEnter: () => void }) {
   )
 }
 
-function Placeholder({ onBack }: { onBack: () => void }) {
-  return (
-    <div className="page page-center">
-      <Card className="placeholder">
-        <img src={logo} alt="" width={48} height={48} />
-        <h2>Aquí irá la aplicación</h2>
-        <p className="muted">Llegará en las próximas versiones.</p>
-        <Button variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft size={16} /> Volver
-        </Button>
-      </Card>
-    </div>
-  )
-}
-
 export default function App() {
   const [screen, setScreen] = useState<'welcome' | 'app'>('welcome')
   return screen === 'welcome'
     ? <Welcome onEnter={() => setScreen('app')} />
-    : <Placeholder onBack={() => setScreen('welcome')} />
+    : <Positions onHome={() => setScreen('welcome')} />
 }

@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
+import type { PositionsResult } from '../main/positions'
+import type { BuyInput, LotPatch, SellInput } from '../shared/positions'
 
 const api = {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
@@ -10,6 +12,15 @@ const api = {
   useSuggestedWorkspace: (): Promise<Paths> => ipcRenderer.invoke('workspace:use-suggested'),
   chooseWorkspace: (): Promise<Paths> => ipcRenderer.invoke('workspace:choose'),
   openPath: (which: 'install' | 'data'): Promise<void> => ipcRenderer.invoke('paths:open', which),
+  listPositions: (): Promise<PositionsResult> => ipcRenderer.invoke('positions:list'),
+  buy: (input: BuyInput): Promise<PositionsResult> => ipcRenderer.invoke('positions:buy', input),
+  sell: (input: SellInput): Promise<PositionsResult> => ipcRenderer.invoke('positions:sell', input),
+  updateLot: (positionId: string, lotId: string, patch: LotPatch): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:update-lot', positionId, lotId, patch),
+  deleteLot: (positionId: string, lotId: string): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:delete-lot', positionId, lotId),
+  undoLastSale: (positionId: string): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:undo-sale', positionId),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)
     ipcRenderer.on('update:status', listener)
