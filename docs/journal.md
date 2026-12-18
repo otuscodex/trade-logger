@@ -214,3 +214,13 @@ internos. Se mantienen separados.
   valor por defecto. Escritura atómica.
 - Los documentos se incluyen al compilar, igual que las Novedades, y se renderizan con el mismo
   componente. Los enlaces entre `.md` cambian de documento dentro de la pestaña.
+
+## 2026-12-18 · Modelo de datos documentado (0.1.18)
+
+**Qué.** `docs/modelo-datos.md` con todos los datos que guarda la app (ficheros, ubicación, campos,
+tipos, reglas y versión de formato), visible en la pestaña «Dev».
+
+**Por qué.** Tener una referencia única del formato antes de empezar a versionarlo.
+
+**Cómo.** Se incluye al compilar como los demás documentos. AGENTS.md lo añade a los documentos
+vivos: se actualiza en el mismo PR que cambie cualquier dato guardado.
