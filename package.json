@@ -1,7 +1,7 @@
 {
   "name": "trade-logger",
   "productName": "Trade Logger",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Registrar tus operaciones de bolsa y ver tu cartera",
   "author": "otuscodex",
   "license": "MIT",

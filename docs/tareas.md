@@ -36,11 +36,13 @@ Ninguna por ahora.
    y fácil de leer: nodos plegables, número de elementos, fechas e importes legibles. Solo lectura.
    La clave de Claude nunca aparece, porque no está en esos ficheros sino en el Administrador de
    credenciales.
-7. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+7. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
+   Ajustes. Se recuerda entre sesiones (en `settings.json`). Las dos ediciones lo tienen.
+8. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-8. **Gráfico de evolución** de cada posición desde la compra.
-9. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+9. **Gráfico de evolución** de cada posición desde la compra.
+10. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 
