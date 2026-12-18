@@ -157,3 +157,9 @@ El versionado del modelo queda como idea por definir.
 
 Se acuerda un visor de solo lectura, en la pestaña «Dev», de los JSON que guarda la app,
 mostrados como árbol navegable.
+
+## 2026-12-18 · Sin dictado en la app (0.1.12)
+
+El dictado con Win+H no funciona bien. Se decide que la app solo acepte texto en lenguaje natural
+y que el usuario se encargue de cómo le llega. Se descarta Whisper local y se anota como propuesta
+quitar de la app las menciones al dictado.
