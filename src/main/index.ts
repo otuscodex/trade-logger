@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { autoUpdater } from 'electron-updater'
@@ -6,7 +6,7 @@ import { registerWorkspaceIpc } from './workspace'
 import { registerPositionsIpc } from './positions'
 import { registerPricesIpc } from './prices'
 import { registerAssistantIpc } from './assistant'
-import { registerSettingsIpc } from './settings'
+import { applyTheme, registerSettingsIpc } from './settings'
 import { registerDevIpc } from './dev'
 import { APP_NAME, IS_BETA } from '../shared/edition'
 
@@ -68,7 +68,7 @@ function createWindow(): void {
     minHeight: 640,
     center: true,
     show: false,
-    backgroundColor: '#f8fafc', // = --background de styles.css
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1220' : '#f8fafc', // = --background de styles.css
     title: APP_NAME,
     autoHideMenuBar: true,
     webPreferences: {
@@ -160,6 +160,7 @@ if (!gotLock) {
   })
 
   app.whenReady().then(() => {
+    applyTheme()
     createWindow()
     mainWindow?.webContents.once('did-finish-load', setupAutoUpdater)
   })

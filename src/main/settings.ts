@@ -1,8 +1,8 @@
-import { ipcMain } from 'electron'
+import { ipcMain, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { getPaths, SETTINGS_FILE } from './workspace'
-import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../shared/settings'
+import { DEFAULT_SETTINGS, THEMES, type AppSettings, type SettingsPatch, type Theme } from '../shared/settings'
 
 // Lee settings.json de la carpeta de datos. Cualquier valor ausente o no válido toma el valor
 // por defecto, así un fichero antiguo o editado a mano nunca rompe la app.
@@ -13,7 +13,8 @@ export function readSettings(): AppSettings {
     const raw = JSON.parse(readFileSync(join(dir, SETTINGS_FILE), 'utf8')) as Partial<AppSettings>
     return {
       schemaVersion: 1,
-      devMode: typeof raw.devMode === 'boolean' ? raw.devMode : DEFAULT_SETTINGS.devMode
+      devMode: typeof raw.devMode === 'boolean' ? raw.devMode : DEFAULT_SETTINGS.devMode,
+      theme: THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : DEFAULT_SETTINGS.theme
     }
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -33,7 +34,14 @@ function writeSettings(settings: AppSettings): void {
 function applyPatch(current: AppSettings, patch: SettingsPatch): AppSettings {
   const next = { ...current }
   if (typeof patch?.devMode === 'boolean') next.devMode = patch.devMode
+  if (THEMES.includes(patch?.theme as Theme)) next.theme = patch.theme as Theme
   return next
+}
+
+// El tema lo aplica Electron a toda la app: la interfaz lo lee con prefers-color-scheme y la
+// barra de título de Windows lo sigue. «system» sigue al tema de Windows.
+export function applyTheme(theme: Theme = readSettings().theme): void {
+  nativeTheme.themeSource = theme
 }
 
 export function registerSettingsIpc(): void {
@@ -41,6 +49,7 @@ export function registerSettingsIpc(): void {
   ipcMain.handle('settings:set', (_e, patch: SettingsPatch) => {
     const next = applyPatch(readSettings(), patch)
     writeSettings(next)
+    applyTheme(next.theme)
     return next
   })
 }

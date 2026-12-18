@@ -10,13 +10,11 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
-   Ajustes. Se recuerda entre sesiones (en `settings.json`). Las dos ediciones lo tienen.
-2. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+1. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-3. **Gráfico de evolución** de cada posición desde la compra.
-4. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+2. **Gráfico de evolución** de cada posición desde la compra.
+3. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 

@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Code2, KeyRound, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
+import { Code2, KeyRound, Palette, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
 import type { KeyStatus } from '../../shared/assistant'
 import type { AppSettings, SettingsPatch } from '../../shared/settings'
 import { Alert, Badge, Button, Card, Field, Switch } from './components/ui'
+import ThemePicker from './components/ThemePicker'
 
 export default function Settings({ settings, onChange }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void }) {
   const api = window.trades
@@ -91,6 +92,19 @@ export default function Settings({ settings, onChange }: { settings: AppSettings
           <li><ShieldCheck size={14} /> Solo el proceso interno de la app la lee; la interfaz nunca la ve completa.</li>
           <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
         </ul>
+      </Card>
+
+      <Card className="settings-card">
+        <div className="settings-header">
+          <Palette size={20} />
+          <div>
+            <h2>Apariencia</h2>
+            <p className="muted">Tema claro, oscuro o el mismo que Windows. También lo tienes en la cabecera.</p>
+          </div>
+          <div className="settings-control">
+            <ThemePicker value={settings.theme} onChange={(theme) => onChange({ theme })} showLabels />
+          </div>
+        </div>
       </Card>
 
       <Card className="settings-card">

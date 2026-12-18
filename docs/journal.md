@@ -234,3 +234,15 @@ número de elementos, fechas legibles y una etiqueta por elemento (ticker, fecha
 - IPC `dev:data-files`: el proceso principal lee solo los cuatro ficheros conocidos (nunca una ruta
   que venga de la interfaz) y responde vacío si el modo desarrollo está apagado.
 - Solo lectura. La clave no puede aparecer porque no está en ningún fichero.
+
+## 2026-12-18 · Tema oscuro (0.1.20)
+
+**Qué.** Selector Claro / Oscuro / Sistema en la cabecera (iconos) y en Ajustes (con texto). Se
+recuerda en `settings.json` (`theme`, por defecto `system`).
+
+**Cómo.**
+- El proceso principal fija `nativeTheme.themeSource` al arrancar y al cambiar el ajuste. Así la
+  interfaz solo necesita `@media (prefers-color-scheme: dark)`, la barra de título de Windows cambia
+  a la vez y «Sistema» sigue a Windows sin código extra.
+- Paleta oscura en las mismas variables CSS; se quitaron los colores fijos que quedaban (insignia
+  Beta, visor JSON, pestañas). El fondo inicial de la ventana también depende del tema.

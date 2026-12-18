@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.19
+**Versión descrita:** 0.1.20
 
 ## Qué es
 
@@ -43,10 +43,10 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
    app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
    de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
-6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar) e interruptor del modo
-   desarrollo.
+6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar), apariencia (tema) e
+   interruptor del modo desarrollo.
 
-Cabecera de la pantalla principal: estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
+Cabecera de la pantalla principal: selector de tema (Claro / Oscuro / Sistema), estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
 hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia e instala).
 
 Actualizaciones: la app las busca al abrir y cada hora mientras está abierta, y las descarga en
@@ -54,6 +54,13 @@ segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión s
 
 Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
+
+## Tema
+
+Claro, oscuro o el de Windows (`system`, por defecto). Se guarda en `settings.json`. El proceso
+principal aplica `nativeTheme.themeSource`; la interfaz cambia sola con `prefers-color-scheme` y la
+barra de título de Windows lo sigue. Toda la paleta está en variables CSS, con un bloque para el
+modo oscuro.
 
 ## Intérprete
 

@@ -105,6 +105,7 @@ Es una caché: se puede borrar sin perder nada.
 | --- | --- | --- | --- |
 | `schemaVersion` | 1 | 1 | Versión del formato |
 | `devMode` | booleano | `false` | Muestra la pestaña «Dev» |
+| `theme` | `light`, `dark` o `system` | `system` | Tema de la interfaz |
 
 Un valor ausente o no válido toma el valor por defecto.
 
