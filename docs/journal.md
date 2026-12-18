@@ -246,3 +246,20 @@ recuerda en `settings.json` (`theme`, por defecto `system`).
   a la vez y «Sistema» sigue a Windows sin código extra.
 - Paleta oscura en las mismas variables CSS; se quitaron los colores fijos que quedaban (insignia
   Beta, visor JSON, pestañas). El fondo inicial de la ventana también depende del tema.
+
+## 2026-12-18 · Informe fiscal anual (0.1.21)
+
+**Qué.** Pestaña «Informe fiscal»: por año, cada venta con sus lotes FIFO, valores de transmisión y
+adquisición y resultado en euros, totales (ganancias, pérdidas, saldo neto) y exportación a CSV y PDF.
+
+**Por qué.** Es el uso fiscal para el que se guardan los lotes FIFO, las comisiones y el tipo BCE.
+
+**Cómo.**
+- Cálculo único en `src/shared/tax.ts`. Cada lote se convierte con el tipo BCE de su compra y la
+  venta con el de su día; comisiones dentro de los valores de adquisición y transmisión.
+- Aviso (sin ajuste) por la regla de los dos meses del art. 33.5.f LIRPF.
+- La exportación la hace el proceso principal recalculando desde `positions.json`, no con datos de
+  la interfaz. CSV con `;`, coma decimal y BOM para Excel en español; PDF con `printToPDF` desde
+  una ventana oculta sin JavaScript y con el HTML escapado.
+- Probado con un caso inventado en USD: pérdida de 126,07 € con aviso de recompra, coincide con el
+  cálculo a mano.

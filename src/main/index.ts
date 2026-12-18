@@ -8,6 +8,7 @@ import { registerPricesIpc } from './prices'
 import { registerAssistantIpc } from './assistant'
 import { applyTheme, registerSettingsIpc } from './settings'
 import { registerDevIpc } from './dev'
+import { registerTaxIpc } from './tax'
 import { APP_NAME, IS_BETA } from '../shared/edition'
 
 // La Beta usa su propio %APPDATA%\Trade Logger Beta, separado de la app normal.
@@ -138,6 +139,7 @@ registerPricesIpc()
 registerAssistantIpc()
 registerSettingsIpc()
 registerDevIpc()
+registerTaxIpc(() => mainWindow)
 ipcMain.handle('update:get-status', () => lastStatus)
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged) return

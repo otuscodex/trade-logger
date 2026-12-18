@@ -391,3 +391,15 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .theme-picker button:hover { color: var(--foreground); }
 .theme-picker button.active { background: var(--muted); color: var(--foreground); }
 .settings-control { margin-left: auto; flex-shrink: 0; }
+
+/* Informe fiscal */
+.select-inline { width: auto; height: 32px; padding: 0 8px; }
+.table-toolbar .toolbar-actions { margin-left: auto; display: flex; gap: 8px; }
+.table-toolbar .muted.small { flex: 1; }
+.row-warning td { color: var(--warning); background: var(--warning-bg); font-size: 12px; }
+.row-warning svg { vertical-align: -2px; }
+.tax-totals { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 20px; border-top: 1px solid var(--border); }
+.tax-totals > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.tax-totals b { font-size: 15px; }
+.tax-net { font-weight: 600; }
+.tax-net > span:last-child { font-size: 15px; }

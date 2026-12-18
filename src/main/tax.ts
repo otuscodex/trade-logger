@@ -1,0 +1,112 @@
+import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { listPositions } from './positions'
+import { getPaths } from './workspace'
+import { taxReport, type TaxReport } from '../shared/tax'
+import { APP_NAME } from '../shared/edition'
+
+export type ExportResult = { ok: true; path: string } | { ok: false; error: string } | { ok: false; cancelled: true }
+
+const eur = (n: number | null): string =>
+  n === null ? '—' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n)
+const num = (n: number | null, digits = 2): string =>
+  n === null ? '' : n.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 6), useGrouping: false })
+const dmy = (iso: string): string => iso.split('-').reverse().join('/')
+const esc = (s: string): string =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+
+// CSV para Excel en español: separador «;», coma decimal y BOM UTF-8.
+function toCsv(r: TaxReport): string {
+  const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+  const rows: string[][] = [[
+    'Fecha venta', 'Ticker', 'Nombre', 'Divisa', 'Acciones', 'Precio venta', 'Comisión venta', 'Tipo BCE venta',
+    'Lotes (fecha compra × acciones)', 'Valor transmisión EUR', 'Valor adquisición EUR', 'Resultado EUR', 'Avisos'
+  ]]
+  for (const s of r.sales) {
+    rows.push([
+      dmy(s.date), s.ticker, s.name, s.currency, String(s.shares), num(s.price), num(s.fee), num(s.eurRate, 4),
+      s.lots.map((l) => `${dmy(l.date)} × ${l.quantity}`).join(', '),
+      num(s.transmissionEur), num(s.acquisitionEur), num(s.resultEur), s.warnings.join(' ')
+    ])
+  }
+  rows.push([])
+  rows.push(['Total transmisión', num(r.totals.transmissionEur)])
+  rows.push(['Total adquisición', num(r.totals.acquisitionEur)])
+  rows.push(['Ganancias', num(r.totals.gainsEur)])
+  rows.push(['Pérdidas', num(r.totals.lossesEur)])
+  rows.push(['Saldo neto', num(r.totals.netEur)])
+  return '\uFEFF' + rows.map((row) => row.map(cell).join(';')).join('\r\n') + '\r\n'
+}
+
+function toHtml(r: TaxReport): string {
+  const rows = r.sales.map((s) => `
+    <tr>
+      <td>${dmy(s.date)}</td>
+      <td><b>${esc(s.ticker)}</b><br><span class="m">${esc(s.name)}</span></td>
+      <td class="n">${s.shares}</td>
+      <td>${s.lots.map((l) => `${dmy(l.date)} × ${l.quantity}`).join('<br>')}</td>
+      <td class="n">${eur(s.transmissionEur)}</td>
+      <td class="n">${eur(s.acquisitionEur)}</td>
+      <td class="n ${s.resultEur !== null && s.resultEur < 0 ? 'neg' : 'pos'}">${eur(s.resultEur)}</td>
+    </tr>
+    ${s.warnings.length ? `<tr class="w"><td colspan="7">⚠ ${s.warnings.map(esc).join(' ')}</td></tr>` : ''}`).join('')
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+    body { font-family: 'Segoe UI', system-ui, sans-serif; font-size: 11px; color: #0f172a; margin: 0; }
+    h1 { font-size: 18px; margin: 0 0 4px; } p { margin: 0 0 12px; color: #475569; }
+    table { width: 100%; border-collapse: collapse; } th, td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; color: #475569; }
+    .n { text-align: right; white-space: nowrap; } .m { color: #64748b; } .neg { color: #b91c1c; } .pos { color: #047857; }
+    .w td { color: #b45309; font-size: 10px; border-bottom: 1px solid #e2e8f0; }
+    .totals { margin-top: 16px; width: 50%; margin-left: auto; } .totals td { border: none; padding: 3px 6px; } .totals tr:last-child td { font-weight: 700; border-top: 1px solid #0f172a; }
+    .note { margin-top: 18px; font-size: 9px; color: #64748b; }
+  </style></head><body>
+    <h1>Informe fiscal ${r.year}</h1>
+    <p>Ganancias y pérdidas patrimoniales por transmisión de acciones · Generado por ${esc(APP_NAME)} el ${new Date().toLocaleDateString('es-ES')}</p>
+    <table><thead><tr><th>Venta</th><th>Valor</th><th class="n">Acciones</th><th>Lotes (FIFO)</th><th class="n">Transmisión</th><th class="n">Adquisición</th><th class="n">Resultado</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="7">No hay ventas en este año.</td></tr>'}</tbody></table>
+    <table class="totals">
+      <tr><td>Total valor de transmisión</td><td class="n">${eur(r.totals.transmissionEur)}</td></tr>
+      <tr><td>Total valor de adquisición</td><td class="n">${eur(r.totals.acquisitionEur)}</td></tr>
+      <tr><td>Ganancias</td><td class="n">${eur(r.totals.gainsEur)}</td></tr>
+      <tr><td>Pérdidas</td><td class="n">${eur(r.totals.lossesEur)}</td></tr>
+      <tr><td>Saldo neto</td><td class="n">${eur(r.totals.netEur)}</td></tr>
+    </table>
+    ${r.incomplete ? `<p class="note">⚠ ${r.incomplete} venta(s) sin tipo de cambio BCE no están sumadas en los totales.</p>` : ''}
+    <p class="note">Importes en euros con el tipo de referencia del BCE de la fecha de cada compra y de cada venta. Comisiones incluidas: restan del valor de transmisión y suman al de adquisición. Los lotes se asignan en orden FIFO. Este informe es una ayuda para preparar la declaración; revísalo antes de usarlo.</p>
+  </body></html>`
+}
+
+async function toPdf(html: string): Promise<Buffer> {
+  const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    return await win.webContents.printToPDF({ pageSize: 'A4', landscape: true, printBackground: true, margins: { top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 } })
+  } finally {
+    win.destroy()
+  }
+}
+
+export function registerTaxIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle('tax:export', async (_e, year: number, format: 'csv' | 'pdf'): Promise<ExportResult> => {
+    if (!Number.isInteger(year) || (format !== 'csv' && format !== 'pdf')) return { ok: false, error: 'Petición no válida.' }
+    const list = listPositions()
+    if (!list.ok) return { ok: false, error: list.error }
+    const report = taxReport(list.data.positions, year)
+    const win = getWindow()
+    const options: Electron.SaveDialogOptions = {
+      title: `Guardar informe fiscal ${year}`,
+      defaultPath: join(getPaths().dataDir ?? '', `informe-fiscal-${year}.${format}`),
+      filters: format === 'csv' ? [{ name: 'CSV', extensions: ['csv'] }] : [{ name: 'PDF', extensions: ['pdf'] }]
+    }
+    const res = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
+    try {
+      if (format === 'csv') writeFileSync(res.filePath, toCsv(report), 'utf8')
+      else writeFileSync(res.filePath, await toPdf(toHtml(report)))
+      return { ok: true, path: res.filePath }
+    } catch (err) {
+      return { ok: false, error: `No se pudo guardar: ${err instanceof Error ? err.message : String(err)}` }
+    }
+  })
+}

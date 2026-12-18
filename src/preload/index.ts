@@ -6,6 +6,7 @@ import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assist
 import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
+import type { ExportResult } from '../main/tax'
 
 const api = {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
@@ -37,6 +38,7 @@ const api = {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: SettingsPatch): Promise<AppSettings> => ipcRenderer.invoke('settings:set', patch),
   getDataFiles: (): Promise<DataFileView[]> => ipcRenderer.invoke('dev:data-files'),
+  exportTax: (year: number, format: 'csv' | 'pdf'): Promise<ExportResult> => ipcRenderer.invoke('tax:export', year, format),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)
     ipcRenderer.on('update:status', listener)

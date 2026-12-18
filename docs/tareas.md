@@ -10,11 +10,8 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
-   comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
-   declaración de la renta.
-2. **Gráfico de evolución** de cada posición desde la compra.
-3. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+1. **Gráfico de evolución** de cada posición desde la compra.
+2. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 
