@@ -21,6 +21,7 @@ import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
 import Novedades from './Novedades'
 import Dev from './Dev'
+import ThemePicker from './components/ThemePicker'
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../shared/settings'
 import type { UpdateStatus } from '../../main'
 import { IS_BETA } from '../../shared/edition'
@@ -162,6 +163,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         </div>
         <div className="header-actions">
           <UpdateButton />
+          <ThemePicker value={settings.theme} onChange={(theme) => changeSettings({ theme })} />
           <PricesStatus prices={prices} refreshing={refreshing} onRefresh={refreshPrices} />
           <Button variant="ghost" size="sm" onClick={() => setView({ kind: 'settings' })}>
             <SettingsIcon size={16} /> Ajustes

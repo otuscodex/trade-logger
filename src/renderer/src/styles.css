@@ -32,11 +32,54 @@
   --shadow-strong: rgba(15, 23, 42, 0.18);
   --overlay: rgba(15, 23, 42, 0.45);
   --radius: 10px;
+  --beta: #c2410c;
+  --beta-bg: #fff7ed;
+  --beta-border: #fdba74;
+  --code-bool: #9333ea;
+  color-scheme: light;
 
   font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   color: var(--foreground);
   background: var(--background);
+}
+/* Tema oscuro: lo activa Electron (nativeTheme) según el ajuste Claro / Oscuro / Sistema. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b1220;
+    --foreground: #e2e8f0;
+    --card: #111a2e;
+    --muted: #1a2438;
+    --muted-foreground: #94a3b8;
+    --border: #253149;
+    --primary: #3b82f6;
+    --primary-hover: #60a5fa;
+    --primary-foreground: #f8fafc;
+    --accent: #172554;
+    --ring: rgba(59, 130, 246, 0.35);
+    --step-ok-border: #253149;
+    --success: #34d399;
+    --success-bg: rgba(16, 185, 129, 0.12);
+    --success-border: rgba(52, 211, 153, 0.35);
+    --warning: #fbbf24;
+    --warning-bg: rgba(245, 158, 11, 0.12);
+    --warning-border: rgba(251, 191, 36, 0.35);
+    --info: #93c5fd;
+    --info-bg: rgba(59, 130, 246, 0.14);
+    --info-border: rgba(96, 165, 250, 0.35);
+    --danger: #f87171;
+    --danger-hover: #ef4444;
+    --danger-bg: rgba(239, 68, 68, 0.12);
+    --danger-border: rgba(248, 113, 113, 0.35);
+    --shadow: rgba(0, 0, 0, 0.3);
+    --shadow-strong: rgba(0, 0, 0, 0.6);
+    --overlay: rgba(2, 6, 23, 0.7);
+    --beta: #fdba74;
+    --beta-bg: rgba(249, 115, 22, 0.14);
+    --beta-border: rgba(253, 186, 116, 0.4);
+    --code-bool: #c4b5fd;
+    color-scheme: dark;
+  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -289,7 +332,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .settings-facts svg { flex-shrink: 0; margin-top: 2px; color: var(--success); }
 
 /* Insignia de la edición Beta */
-.badge-beta { margin-left: 10px; vertical-align: middle; font-size: 12px; background: #fff7ed; color: #c2410c; border-color: #fdba74; }
+.badge-beta { margin-left: 10px; vertical-align: middle; font-size: 12px; background: var(--beta-bg); color: var(--beta); border-color: var(--beta-border); }
 
 /* Aviso de actualización descargada */
 .update-button { color: var(--success); border-color: var(--success-border); background: var(--success-bg); }
@@ -322,7 +365,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .dev { display: grid; gap: 12px; }
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .subtab { border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; }
-.subtab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.subtab.active { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 
 /* Visor de datos crudos */
 .data-viewer { display: grid; gap: 12px; }
@@ -336,8 +379,15 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .jt-key { color: var(--foreground); font-weight: 600; }
 .jt-hint { color: var(--primary); }
 .jt-count { color: var(--muted-foreground); font-size: 12px; }
-.jt-str { color: #047857; }
-.jt-num { color: #1d4ed8; }
-.jt-bool { color: #9333ea; }
+.jt-str { color: var(--success); }
+.jt-num { color: var(--info); }
+.jt-bool { color: var(--code-bool); }
 .jt-null { color: var(--muted-foreground); font-style: italic; }
 .jt-date { color: var(--muted-foreground); font-family: inherit; }
+
+/* Selector de tema */
+.theme-picker { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--card); }
+.theme-picker button { border: none; background: none; color: var(--muted-foreground); padding: 4px 8px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; }
+.theme-picker button:hover { color: var(--foreground); }
+.theme-picker button.active { background: var(--muted); color: var(--foreground); }
+.settings-control { margin-left: auto; flex-shrink: 0; }
