@@ -43,9 +43,13 @@ El agente mantiene estos tres documentos al día, en el mismo PR que el cambio q
   propuestas e ideas para más adelante. Lo que surja en la conversación se anota aquí.
 
 Flujo de trabajo:
-1. Lo que se habla y no se va a hacer ya se apunta en tareas (propuesta o idea).
-2. Solo se empieza una tarea cuando el propietario la aprueba. Una cada vez, salvo que él pida varias.
-3. Al terminarla: sale de tareas, se añade al journal y se refleja en la especificación.
+1. **Primero se discute.** Una idea nueva se habla con el propietario hasta estar de acuerdo. Mientras
+   se discute no se toca código.
+2. **Luego se anota.** Cuando hay acuerdo, se añade a tareas con los detalles acordados (propuesta, o
+   idea si es para más adelante).
+3. **Solo se implementa cuando el propietario lo indica**, con las tareas y el orden que él elija
+   («implementa todas en este orden», «solo la primera»…). Una cada vez, en su propio PR.
+4. Al terminarla: sale de tareas, se añade al journal y se refleja en la especificación.
 
 ## Seguridad y privacidad (el repo es público)
 - Nunca subir datos reales del usuario, PDFs, fotos, JSON de datos ni configuración local (ver `.gitignore`).

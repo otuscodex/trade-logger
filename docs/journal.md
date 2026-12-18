@@ -136,3 +136,8 @@ es más sencillo y no pone en riesgo los datos reales.
   que solo cambia la versión y se publica el mismo código probado.
 - Se añade a tareas la propuesta de un aviso de actualización visible en la pantalla principal. La
   comprobación horaria y la descarga en segundo plano ya existían desde la base.
+
+## 2026-12-18 · Flujo de trabajo de las tareas (0.1.8)
+
+Se acuerda el orden: primero se discute una idea, después se anota en tareas con lo acordado, y
+solo se implementa cuando el propietario lo indica, con las tareas y el orden que él elija.
