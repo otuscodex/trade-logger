@@ -2,7 +2,10 @@
 
 Aplicación de escritorio para Windows para registrar tus operaciones de bolsa y ver tu cartera.
 
-> Estado: infraestructura inicial (app mínima + publicación + auto-actualización).
+Registra compras y ventas por posiciones y lotes (venta FIFO), con precios aproximados, tipo de cambio del BCE
+y un intérprete con Claude al que puedes escribir o dictar.
+
+Documentación: [especificación](docs/especificacion.md) · [journal](docs/journal.md) · [tareas](docs/tareas.md).
 
 ## Instalar
 Descarga `TradeLogger-Setup-x.y.z.exe` desde [Releases](https://github.com/otuscodex/trade-logger/releases/latest) y ejecútalo.

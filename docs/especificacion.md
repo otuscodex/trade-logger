@@ -1,0 +1,91 @@
+# Especificación de Trade Logger
+
+Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
+
+**Versión descrita:** 0.1.5
+
+## Qué es
+
+App de escritorio para Windows para registrar compras y ventas de acciones, ETFs y criptomonedas, y
+ver cómo evoluciona cada posición. No hay vista de cartera total ni conversión de divisas.
+
+## Conceptos
+
+| Término | Definición |
+| --- | --- |
+| Valor | Lo que cotiza, identificado por ticker de Yahoo Finance (por ejemplo `SAN.MC`, `ASML.AS`, `AAPL`). |
+| Posición | Todo lo que se tiene de un valor. Una por ticker, en la divisa de su cotización. |
+| Lote | Cada compra: fecha, acciones enteras, precio, comisión de compra, comisión de venta prevista y tipo BCE. |
+| Venta | Vende N lotes completos, los más antiguos primero (FIFO). Guarda fecha, precio, comisión real y tipo BCE. |
+| Historial | Registro de cada compra, venta, corrección, borrado y venta deshecha. |
+
+## Reglas de negocio
+
+- Solo acciones enteras. Un lote nunca se parte.
+- Venta siempre FIFO, por número de lotes. Su fecha no puede ser anterior al lote más reciente que
+  vende ni a la venta anterior.
+- Una compra no puede tener fecha anterior a un lote ya vendido de la misma posición.
+- Solo se pueden corregir o borrar lotes abiertos. Se puede deshacer la última venta.
+- Fechas nunca futuras; comisiones ≥ 0.
+- Resultado de una venta = ingresos − comisión de venta − coste de los lotes con sus comisiones de compra.
+- Resultado latente de un lote = valor actual − comisión de venta prevista − coste con comisión de compra.
+- Tipo BCE: 1 si la divisa es EUR; si no, el de referencia del BCE del día (o el último anterior).
+  Puede quedar vacío y se puede editar.
+
+## Pantallas
+
+1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
+2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
+   precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
+3. **Historial.**
+4. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar).
+
+Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
+para borrar un lote y deshacer una venta.
+
+## Intérprete
+
+- Texto libre escrito o dictado con Win+H (el dictado lo hace Windows).
+- Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
+- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_edit_lot`, `propose_delete_lot`,
+  `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
+- La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
+  confirmación.
+- Envía a Anthropic la frase, la fecha de hoy, las posiciones abiertas con sus lotes y las 5 últimas
+  entradas del historial.
+
+## Datos
+
+| Dónde | Qué |
+| --- | --- |
+| Carpeta elegida por el usuario | `positions.json` (posiciones, lotes, ventas, historial; escritura atómica + `.bak`), `prices-cache.json`, `settings.json` |
+| `%APPDATA%\Trade Logger\config.json` | Solo la ruta de la carpeta de datos |
+| Administrador de credenciales de Windows | Clave de Claude (servicio `Trade Logger`, cuenta `anthropic-api-key`) |
+
+## Servicios externos
+
+| Servicio | Para qué | Qué recibe |
+| --- | --- | --- |
+| Yahoo Finance (`yahoo-finance2`) | Cotizaciones y comprobación de tickers, unos 15 min de retraso | Tickers; visita anónima para su cookie |
+| BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
+| Anthropic (`api.anthropic.com`) | Intérprete | Ver «Intérprete» |
+| GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
+
+Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y se comunica por IPC.
+
+## Arquitectura
+
+- Electron 45, React 19, TypeScript 5, electron-vite, electron-builder (NSIS), electron-updater.
+- `src/main`: ventana, actualización, carpeta de datos (`workspace.ts`), posiciones, precios y BCE,
+  secretos (`secrets.ts`) e intérprete (`assistant.ts`).
+- `src/preload`: expone `window.trades`.
+- `src/shared`: tipos y cálculos comunes (FIFO, resultados).
+- `src/renderer`: interfaz React con CSS propio.
+- Dependencias de producción: `electron-updater` y `@napi-rs/keyring` (nativa). El resto se empaqueta
+  en el bundle.
+
+## Publicación
+
+- Cada cambio en un PR hacia `main`; CI compila. Fusionar no publica.
+- `release.yml` (lanzado a mano) publica la versión de `package.json` en GitHub Releases.
+- Las apps instaladas se actualizan solas.
