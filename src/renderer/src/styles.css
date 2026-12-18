@@ -403,3 +403,27 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .tax-totals b { font-size: 15px; }
 .tax-net { font-weight: 600; }
 .tax-net > span:last-child { font-size: 15px; }
+
+/* Gráfico de evolución */
+.chart-card .table-toolbar h2 { display: flex; align-items: center; gap: 8px; }
+.chart-box { padding: 0 20px; position: relative; }
+.chart-wrap { position: relative; }
+.chart-empty { height: 260px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted-foreground); }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-axis { fill: var(--muted-foreground); font-size: 11px; }
+.chart-line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-ref { stroke: var(--muted-foreground); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart-ref-label { fill: var(--muted-foreground); font-size: 11px; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
+.chart-marker { stroke: var(--card); stroke-width: 2; }
+.chart-marker.buy { fill: var(--foreground); }
+.chart-marker.sell { fill: var(--card); stroke: var(--foreground); stroke-width: 1.75; }
+.chart-cross { stroke: var(--muted-foreground); stroke-width: 1; }
+.chart-dot { fill: var(--primary); stroke: var(--card); stroke-width: 2; }
+.chart-tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 12px var(--shadow-strong); min-width: 160px; }
+.chart-legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { font-style: normal; display: inline-block; }
+.lg-line { width: 16px; height: 2px; background: var(--primary); border-radius: 2px; }
+.lg-ref { width: 16px; border-top: 1.5px dashed var(--muted-foreground); }
+.lg-buy { color: var(--foreground); font-size: 11px; }
+.lg-sell { color: var(--foreground); font-size: 11px; }

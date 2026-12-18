@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.21
+**Versión descrita:** 0.1.22
 
 ## Qué es
 
@@ -36,7 +36,8 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
 
 1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
-   precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
+   precio actual, coste, valor, resultado latente y realizado); detalle con gráfico de evolución,
+   lotes y ventas.
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
    y resultado en euros; totales de ganancias, pérdidas y saldo neto; avisos; exportación a CSV y PDF.
@@ -56,6 +57,14 @@ segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión s
 
 Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
+
+## Gráfico de evolución
+
+En el detalle de cada posición: cierre diario desde unos días antes de la primera compra (Yahoo,
+`chart` con intervalo diario), línea discontinua con el precio medio de lo abierto y marcas de cada
+compra (▲) y venta (▽) a su precio. Cruz y ficha al pasar el ratón. SVG propio, sin librería de
+gráficos. El histórico se guarda en memoria durante la sesión (una petición por ticker y día). Si la
+divisa del histórico no coincide con la de la posición, no se dibuja.
 
 ## Informe fiscal
 
@@ -104,7 +113,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 
 | Servicio | Para qué | Qué recibe |
 | --- | --- | --- |
-| Yahoo Finance (`yahoo-finance2`) | Cotizaciones y comprobación de tickers, unos 15 min de retraso | Tickers; visita anónima para su cookie |
+| Yahoo Finance (`yahoo-finance2`) | Cotizaciones, comprobación de tickers e histórico diario, unos 15 min de retraso | Tickers y, para el histórico, la fecha de inicio; visita anónima para su cookie |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
 | Anthropic (`api.anthropic.com`) | Intérprete | Ver «Intérprete» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |

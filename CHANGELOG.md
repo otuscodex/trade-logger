@@ -9,6 +9,8 @@ Ya disponible en Trade Logger Beta.
 - **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
+- **Gráfico de evolución** en el detalle de cada posición: el precio desde tu primera compra, tu
+  precio medio y dónde compraste y vendiste.
 - **Informe fiscal anual.** Cada venta del año con sus lotes FIFO, valor de transmisión, de
   adquisición y resultado en euros, con los totales para la declaración de la renta. Exportable a
   CSV y PDF. Avisa si una pérdida podría no computar por la regla de los dos meses.

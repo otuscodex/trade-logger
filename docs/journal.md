@@ -263,3 +263,21 @@ adquisición y resultado en euros, totales (ganancias, pérdidas, saldo neto) y 
   una ventana oculta sin JavaScript y con el HTML escapado.
 - Probado con un caso inventado en USD: pérdida de 126,07 € con aviso de recompra, coincide con el
   cálculo a mano.
+
+## 2026-12-18 · Gráfico de evolución (0.1.22)
+
+**Qué.** En el detalle de cada posición, el cierre diario desde la primera compra, con el precio
+medio de lo abierto como referencia y marcas de compras (▲) y ventas (▽).
+
+**Por qué este gráfico.** Una sola serie (el precio) con su referencia natural (el precio medio) y
+los momentos de compra y venta responde a «cómo va esta posición y dónde entré». Un solo eje; las
+marcas se distinguen por forma, no solo por color.
+
+**Cómo.**
+- IPC `prices:history`: `yf.chart` diario desde 3 días antes de la primera compra, normalizando
+  subunidades (peniques → libras). Caché en memoria por ticker, inicio y día.
+- Nuevo dato que sale a Yahoo: la fecha de inicio del histórico, además del ticker.
+- SVG propio que se adapta al ancho (ResizeObserver), con cruz y ficha al pasar el ratón; colores
+  de las variables del tema, así funciona en claro y oscuro.
+- No se pudo probar contra Yahoo real desde el entorno de desarrollo (sin acceso de red); se probó
+  con datos inventados y se verá en la Beta.

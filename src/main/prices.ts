@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import YahooFinance from 'yahoo-finance2'
 import { getPaths } from './workspace'
 import type { PriceQuote, PricesState, RateResult } from '../shared/prices'
+import type { HistoryPoint, HistoryResult } from '../shared/history'
 
 // Precios aproximados (con unos 15 minutos de retraso) desde Yahoo Finance, y tipos de
 // referencia del BCE. Todas las llamadas de red se hacen aquí, nunca desde la interfaz.
@@ -105,6 +106,45 @@ async function lookup(symbol: string): Promise<{ ok: true; quote: PriceQuote } |
   }
 }
 
+// --- Histórico para el gráfico de evolución ---
+
+// En memoria durante la sesión: se pide como mucho una vez por ticker, fecha de inicio y día.
+const historyCache = new Map<string, HistoryResult>()
+
+async function history(symbol: string, from: string): Promise<HistoryResult> {
+  const s = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
+  if (!/^[A-Z0-9.\-=^]{1,20}$/.test(s) || typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+    return { ok: false, error: 'Datos no válidos.' }
+  }
+  const key = `${s}:${from}:${new Date().toISOString().slice(0, 10)}`
+  const cached = historyCache.get(key)
+  if (cached) return cached
+  try {
+    // Un par de días antes de la primera compra, para que la línea empiece en ella.
+    const start = new Date(`${from}T00:00:00Z`)
+    start.setUTCDate(start.getUTCDate() - 3)
+    const r = (await yf.chart(s, { period1: start, interval: '1d', return: 'array' }, { validateResult: false })) as unknown as {
+      meta?: { currency?: string }
+      quotes?: { date: Date | string; close: number | null }[]
+    }
+    const raw = r?.meta?.currency ?? ''
+    const sub = SUBUNITS[raw]
+    const points: HistoryPoint[] = (r?.quotes ?? [])
+      .filter((q) => typeof q.close === 'number' && Number.isFinite(q.close))
+      .map((q) => ({
+        date: new Date(q.date).toISOString().slice(0, 10),
+        close: sub ? (q.close as number) / sub.factor : (q.close as number)
+      }))
+    if (points.length === 0) return { ok: false, error: 'Yahoo no tiene histórico para este valor.' }
+    const result: HistoryResult = { ok: true, currency: sub ? sub.currency : raw.toUpperCase(), points }
+    historyCache.set(key, result)
+    return result
+  } catch (err) {
+    console.error('[history]', err)
+    return { ok: false, error: 'No se pudo descargar el histórico. Revisa la conexión.' }
+  }
+}
+
 // --- Tipos de referencia del BCE ---
 
 const rateCache = new Map<string, RateResult>()
@@ -158,5 +198,6 @@ export function registerPricesIpc(): void {
   ipcMain.handle('prices:get', () => ({ quotes: readCache(), error: lastError }) satisfies PricesState)
   ipcMain.handle('prices:refresh', (_e, symbols: unknown) => refresh(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
   ipcMain.handle('prices:lookup', (_e, symbol: string) => lookup(symbol))
+  ipcMain.handle('prices:history', (_e, symbol: string, from: string) => history(symbol, from))
   ipcMain.handle('fx:ecb', (_e, currency: string, date: string) => ecbRate(currency, date))
 }

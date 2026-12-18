@@ -22,6 +22,7 @@ import Settings from './Settings'
 import Novedades from './Novedades'
 import Dev from './Dev'
 import TaxView from './TaxView'
+import EvolutionChart from './EvolutionChart'
 import ThemePicker from './components/ThemePicker'
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../shared/settings'
 import type { UpdateStatus } from '../../main'
@@ -568,6 +569,8 @@ function PositionDetail({
         <Stat label="Resultado realizado" value={p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}
           hint="Ventas menos coste y comisiones" />
       </div>
+
+      <EvolutionChart position={p} />
 
       <Card className="table-card">
         <div className="table-toolbar"><h2>Lotes</h2><span className="muted small">En orden FIFO: se venden de arriba abajo.</span></div>
