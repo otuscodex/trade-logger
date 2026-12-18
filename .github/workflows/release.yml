@@ -1,7 +1,7 @@
 name: Release
 
 # Publica la versión que haya en package.json. Solo se lanza a mano
-# (pestaña Actions → Release → Run workflow), cuando David pide publicar.
+# (pestaña Actions → Release → Run workflow), cuando el propietario pide publicar.
 # Si esa versión ya tiene release, no hace nada.
 on:
   workflow_dispatch:

@@ -1,0 +1,111 @@
+# Journal de desarrollo
+
+Cronología de decisiones y cambios, de más antiguo a más reciente. Cada entrada dice qué se hizo,
+por qué y cómo, con los detalles técnicos que importan. La foto actual está en
+[especificacion.md](especificacion.md) y lo pendiente en [tareas.md](tareas.md).
+
+---
+
+## 2026-12-17 · Base de la app (0.1.0)
+
+**Qué.** App de escritorio para Windows con la misma base que otra app previa del propietario:
+asistente de bienvenida de 3 pasos (instalación, versión, carpeta de datos), carpeta de datos elegida
+por el usuario y actualización automática.
+
+**Por qué.** Reutilizar una base probada (publicación y autoactualización ya resueltas) y centrarse en
+el producto.
+
+**Cómo.**
+- Electron 45 + React 19 + TypeScript 5, compilado con electron-vite; instalador NSIS de un clic con
+  electron-builder.
+- electron-updater descarga desde GitHub Releases e instala en silencio.
+- Estilo propio en CSS plano (inspirado en shadcn), iconos Lucide, paleta azul marino (`#1e3a8a`).
+- CI (`ci.yml`) compila en cada PR. La publicación (`release.yml`) solo se lanza a mano: compila en
+  Windows, crea la etiqueta `vX.Y.Z` y sube el instalador, el `.blockmap` y `latest.yml`.
+- Reglas: cada cambio en un PR hacia `main`; fusionar no publica; patch +1 en cada cambio.
+
+## 2026-12-17 · Prueba de autoactualización (0.1.1)
+
+**Qué.** Versión sin cambios funcionales. **Por qué.** Comprobar que una app instalada con 0.1.0 se
+actualiza sola. **Resultado.** Funcionó.
+
+## 2026-12-17 · Definición del MVP
+
+Conclusiones de la conversación sobre el producto:
+- La app gira en torno a **posiciones**: una por valor (ticker y bolsa), en la divisa de su cotización.
+  Sin vista de cartera total ni conversión de divisas.
+- Cada compra es un **lote** de acciones enteras. Los lotes se venden **completos y en orden FIFO**,
+  que es el criterio fiscal en España. Nunca se parte un lote.
+- Comisiones: la de compra, una comisión de venta prevista por lote (para estimar el resultado) y la
+  real al vender. Una sola comisión por orden de venta.
+- Se guarda el **tipo de cambio de referencia del BCE** del día de cada compra y venta, como dato
+  para la fiscalidad. Es editable.
+- Mercados globales (EE. UU., Europa, ETFs). Las criptomonedas entran solo porque la misma fuente de
+  precios las cubre sin coste extra.
+- Precios con retraso aceptables.
+- Se quiere registrar hablando. La IA interna solo debe registrar operaciones, rechazar todo lo demás
+  y aceptar correcciones.
+- La clave de Claude se guarda en el Administrador de credenciales de Windows, nunca en ficheros.
+
+## 2026-12-17 · Posiciones, lotes y ventas FIFO (0.1.2)
+
+**Qué.** Formularios de compra, venta y corrección de lotes; lista de posiciones; detalle con lotes
+y ventas; historial de todo lo registrado.
+
+**Cómo.**
+- Datos en `positions.json` en la carpeta del usuario, con escritura atómica y copia `.bak`.
+- El proceso principal valida todo: acciones enteras, comisiones ≥ 0, fechas no futuras, y que el
+  orden FIFO se mantenga (una compra no puede quedar antes de un lote ya vendido; una venta no puede
+  ser anterior a la última).
+- Solo se editan o borran lotes abiertos. Se puede deshacer la última venta.
+- Cada operación deja una entrada en el historial.
+
+## 2026-12-17 · Precios y tipo BCE (0.1.3)
+
+**Qué.** Precio actual, valor y resultado latente por posición y por lote; tipo BCE rellenado solo
+al comprar o vender.
+
+**Cómo.**
+- Precios de Yahoo Finance con la librería `yahoo-finance2` (no oficial, sin clave, unos 15 min de
+  retraso). Se normalizan subunidades como peniques (GBp → GBP). Caché en `prices-cache.json`.
+  Se refrescan al abrir y cada 5 minutos.
+- Tipo BCE desde `data-api.ecb.europa.eu` (serie EXR diaria): la última observación en o antes de
+  la fecha, buscando hasta 10 días atrás.
+- Todas las llamadas de red van desde el proceso principal; la interfaz tiene una CSP estricta.
+- Datos que salen del equipo: a Yahoo, los tickers (y una visita anónima para obtener su cookie);
+  al BCE, la divisa y un rango de fechas. Ambos ven la IP y el User-Agent de la app.
+
+## 2026-12-18 · Intérprete con Claude y Ajustes (0.1.4)
+
+**Qué.** Una barra donde se escribe o dicta lo hecho («He comprado 5 ASML a 698,20 con 6 € de
+comisión»). Claude propone la operación y abre el formulario ya relleno para revisarlo. Nueva pestaña
+Ajustes para la clave.
+
+**Por qué el dictado es de Windows.** Se decidió que la app no necesita voz propia: basta con poder
+hablarle. Win+H transcribe en cualquier caja de texto, así que se descartó Whisper local.
+
+**Cómo.**
+- Modelo `claude-opus-5-5` con esfuerzo bajo y respaldo de servidor ante rechazos
+  (`fallbacks: "default"`).
+- El modelo solo tiene 6 herramientas: proponer compra, venta, corrección de lote, borrado de lote,
+  deshacer última venta, y rechazar. Nada se guarda sin confirmación en el formulario.
+- La respuesta se valida contra los datos reales antes de mostrarse.
+- Se envía a Anthropic: la frase, la fecha de hoy, las posiciones abiertas (tickers, ids de lote,
+  fechas, acciones, precios, comisiones) y las 5 últimas entradas del historial, que permiten las
+  correcciones.
+- La clave se valida contra la API antes de guardarse y se guarda con `@napi-rs/keyring` en el
+  Administrador de credenciales. Solo la lee el proceso principal; la interfaz ve una versión
+  enmascarada. Es la única dependencia de producción nativa.
+- Probado con éxito por el propietario con la API real.
+
+## 2026-12-18 · Documentación viva y directrices
+
+**Qué.** Se sustituye el documento de plan por tres documentos en `docs/`: este journal, la
+especificación (foto actual) y las tareas (pendientes e ideas). Las reglas del proyecto pasan a
+`AGENTS.md`, y `CLAUDE.md` apunta a él.
+
+**Por qué.** Tener la historia y el estado actual en el repo, listos para dar contexto a otro
+proyecto, y trabajar las tareas de una en una, solo cuando el propietario las aprueba.
+
+**Cómo.** Se retiraron del repo las menciones al nombre del propietario. Regla nueva: ningún dato
+personal, clave ni identidad en estos documentos.
