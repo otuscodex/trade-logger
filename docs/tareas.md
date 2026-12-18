@@ -23,14 +23,20 @@ Ninguna por ahora.
    Para las dos: los `.md` del repo se incluyen al compilar y se muestran renderizados (títulos,
    listas, negritas, tablas, enlaces) con el estilo de la app; solo los fragmentos de código se ven
    como código. Cada versión enseña sus propios documentos y nada se escribe dos veces.
-4. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+4. **Modelo de datos documentado.** Un `docs/modelo-datos.md` con el modelo de datos actual
+   (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`: campos, tipos y reglas) y
+   un visor de ese documento en la pestaña «Dev», renderizado igual que el journal y la
+   especificación.
+5. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-5. **Gráfico de evolución** de cada posición desde la compra.
-6. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+6. **Gráfico de evolución** de cada posición desde la compra.
+7. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 
+- **Versionado del modelo de datos** (por definir): cómo numerar los cambios del modelo y migrar
+  los datos existentes. `positions.json` ya guarda `schemaVersion: 1` como punto de partida.
 - Dictado con Whisper local, solo si el dictado de Windows (Win+H) se queda corto.
 - Proveedor de precios alternativo con clave (Twelve Data, EODHD o Financial Modeling Prep) si Yahoo
   falla de forma persistente.

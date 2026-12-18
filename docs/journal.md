@@ -147,3 +147,8 @@ solo se implementa cuando el propietario lo indica, con las tareas y el orden qu
 Se acuerda separar las novedades para usuarios (`CHANGELOG.md`, por versión publicada) del journal
 técnico, y mostrar ambos en la app sin duplicar contenido: los `.md` se incluyen al compilar y se
 renderizan. El journal y la especificación quedan tras un modo desarrollo activable en Ajustes.
+
+## 2026-12-18 · Modelo de datos, anotado como propuesta (0.1.10)
+
+Se acuerda documentar el modelo de datos en `docs/modelo-datos.md` y verlo en la pestaña «Dev».
+El versionado del modelo queda como idea por definir.

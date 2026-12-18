@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.9
+**Versión descrita:** 0.1.10
 
 ## Qué es
 
