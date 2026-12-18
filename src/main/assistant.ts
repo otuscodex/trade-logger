@@ -2,14 +2,14 @@ import { ipcMain } from 'electron'
 import Anthropic from '@anthropic-ai/sdk'
 import { deleteApiKey, maskedApiKey, readApiKey, saveApiKey } from './secrets'
 import { listPositions } from './positions'
-import { openLots, lotsInFifoOrder, type PositionsFile } from '../shared/positions'
+import { isTouched, openLots, roundQuantity, type PositionsFile } from '../shared/positions'
 import type { InterpretResult, KeyStatus, Proposal, SaveKeyResult } from '../shared/assistant'
 
 // Intérprete de frases: convierte lo que el usuario dice o escribe en una propuesta
 // (comprar, vender, corregir). Solo puede usar estas herramientas; todo lo demás lo rechaza.
 // Lo que se envía a Anthropic: la frase y la lista de posiciones abiertas (ticker, divisa,
-// lotes con fecha, acciones, precio y comisiones), para poder resolver «vende dos lotes» o
-// «el lote de marzo». Nunca rutas, nombres de fichero ni la clave fuera de la cabecera.
+// lotes con fecha, acciones compradas y que quedan, precio y comisiones), para poder resolver
+// «vende dos lotes», «vende todo» o «el lote de marzo». Nunca rutas, nombres de fichero ni la clave fuera de la cabecera.
 
 const MODEL = 'claude-opus-5-5'
 
@@ -18,9 +18,11 @@ Tu única función es convertir la frase del usuario en UNA llamada a una de est
 propose_buy, propose_sell, propose_edit_lot, propose_delete_lot, propose_undo_last_sale o reject_request.
 
 Reglas de la app:
-- Cada compra es un lote de acciones enteras.
-- Las ventas son de lotes completos, siempre los más antiguos primero (FIFO): solo se indica cuántos lotes.
-  Si el usuario dice un número de acciones, conviértelo en lotes solo si coincide exactamente con los lotes más antiguos; si no, usa reject_request explicando que solo se venden lotes completos.
+- Cada compra es un lote. Las cantidades pueden tener decimales (fracciones de acción, hasta 6 decimales).
+- Una venta indica cuántas acciones se venden; la app las saca sola de los lotes más antiguos (FIFO), aunque
+  eso vacíe un lote y deje otro a medias. Si el usuario habla de lotes («vende dos lotes»), suma las acciones
+  que quedan en esos lotes más antiguos; «vende todo» son todas las acciones que quedan.
+- Solo se pueden corregir o borrar lotes con editable = true (de los que aún no se ha vendido nada).
 - Correcciones («te has equivocado», «eran 25», «el precio era…») se refieren normalmente al último registro del historial.
 - Fechas en formato AAAA-MM-DD. «hoy», «ayer», etc. se calculan con la fecha actual que se te da. Si no se dice fecha, deja null.
 - Números: el usuario escribe en español («182,50» es 182.5). Si un dato no se dice, deja null; no lo inventes.
@@ -43,7 +45,7 @@ const TOOLS: Anthropic.Tool[] = [
       required: ['ticker', 'quantity', 'price', 'date', 'fee', 'expected_sell_fee'],
       properties: {
         ticker: { type: 'string', description: 'Ticker de Yahoo Finance: AAPL, SAN.MC, ASML.AS…' },
-        quantity: { ...nullableNumber, description: 'Acciones enteras' },
+        quantity: { ...nullableNumber, description: 'Acciones compradas; admite decimales' },
         price: { ...nullableNumber, description: 'Precio por acción' },
         date: { ...nullableString, description: 'AAAA-MM-DD' },
         fee: { ...nullableNumber, description: 'Comisión de compra' },
@@ -53,15 +55,15 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'propose_sell',
-    description: 'Propone vender lotes completos (los más antiguos) de una posición.',
+    description: 'Propone vender un número de acciones de una posición; salen de los lotes más antiguos (FIFO).',
     strict: true,
     input_schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['position_id', 'lots', 'price', 'date', 'fee'],
+      required: ['position_id', 'shares', 'price', 'date', 'fee'],
       properties: {
         position_id: { type: 'string' },
-        lots: { ...nullableNumber, description: 'Número de lotes' },
+        shares: { ...nullableNumber, description: 'Acciones a vender; admite decimales' },
         price: { ...nullableNumber, description: 'Precio por acción' },
         date: nullableString,
         fee: { ...nullableNumber, description: 'Comisión de venta real' }
@@ -70,7 +72,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'propose_edit_lot',
-    description: 'Propone corregir un lote abierto. Deja null lo que no cambia.',
+    description: 'Propone corregir un lote del que no se ha vendido nada. Deja null lo que no cambia.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -89,7 +91,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'propose_delete_lot',
-    description: 'Propone borrar un lote abierto registrado por error.',
+    description: 'Propone borrar un lote del que no se ha vendido nada, registrado por error.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -130,9 +132,12 @@ function context(data: PositionsFile): string {
     name: p.name,
     currency: p.currency,
     open_lots_fifo: openLots(p).map((l) => ({
-      lot_id: l.id, date: l.date, shares: l.quantity, price: l.price, fee: l.fee, expected_sell_fee: l.expectedSellFee
+      lot_id: l.id, date: l.date, bought_shares: l.originalQuantity, remaining_shares: l.quantity,
+      price: l.price, fee: p.lots.find((x) => x.id === l.id)?.fee ?? l.fee,
+      expected_sell_fee: p.lots.find((x) => x.id === l.id)?.expectedSellFee ?? l.expectedSellFee,
+      editable: !isTouched(p, l.id)
     })),
-    sold_lots: lotsInFifoOrder(p).filter((l) => l.saleId).length,
+    open_shares: roundQuantity(openLots(p).reduce((t, l) => t + l.quantity, 0)),
     has_sales: p.sales.length > 0
   }))
   const recent = data.history.slice(-5).map((h) => ({ at: h.at, ticker: h.ticker, kind: h.kind, summary: h.summary }))
@@ -161,7 +166,7 @@ function toProposal(name: string, input: Record<string, unknown>, data: Position
       const p = position(input['position_id'])
       if (!p) return 'No encuentro esa posición.'
       return {
-        kind: 'sell', positionId: p.id, lots: numOrNull(input['lots']), price: numOrNull(input['price']),
+        kind: 'sell', positionId: p.id, quantity: numOrNull(input['shares']), price: numOrNull(input['price']),
         date: dateOrNull(input['date']), fee: numOrNull(input['fee'])
       }
     }

@@ -427,3 +427,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .lg-ref { width: 16px; border-top: 1.5px dashed var(--muted-foreground); }
 .lg-buy { color: var(--foreground); font-size: 11px; }
 .lg-sell { color: var(--foreground); font-size: 11px; }
+
+/* Campo con un botón al lado (por ejemplo, «Todas» en la cantidad que se vende) */
+.input-with-button { display: flex; gap: 8px; align-items: center; }
+.input-with-button .input { flex: 1; min-width: 0; }

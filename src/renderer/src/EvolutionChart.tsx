@@ -4,7 +4,7 @@ import type { Position } from '../../shared/positions'
 import { openLots } from '../../shared/positions'
 import type { HistoryResult } from '../../shared/history'
 import { Card } from './components/ui'
-import { formatDate, formatMoney } from './format'
+import { formatDate, formatMoney, formatQuantity } from './format'
 
 // Evolución del precio desde la primera compra: cierre diario (Yahoo), precio medio de lo abierto
 // como referencia y marcas de cada compra (▲) y venta (▼) a su precio.
@@ -51,8 +51,8 @@ export default function EvolutionChart({ position: p }: { position: Position }) 
   }, [p.ticker, first])
 
   const markers: Marker[] = useMemo(() => [
-    ...p.lots.map((l) => ({ kind: 'buy' as const, date: l.date, price: l.price, text: `Compra de ${l.quantity} a ${formatMoney(l.price, p.currency)}` })),
-    ...p.sales.map((s) => ({ kind: 'sell' as const, date: s.date, price: s.price, text: `Venta de ${s.lotIds.length} lote(s) a ${formatMoney(s.price, p.currency)}` }))
+    ...p.lots.map((l) => ({ kind: 'buy' as const, date: l.date, price: l.price, text: `Compra de ${formatQuantity(l.quantity)} a ${formatMoney(l.price, p.currency)}` })),
+    ...p.sales.map((s) => ({ kind: 'sell' as const, date: s.date, price: s.price, text: `Venta de ${formatQuantity(s.quantity)} a ${formatMoney(s.price, p.currency)}` }))
   ], [p])
 
   const open = openLots(p)

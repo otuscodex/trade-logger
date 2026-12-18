@@ -3,7 +3,7 @@ import { FileSpreadsheet, FileText, Loader2, Receipt, TriangleAlert } from 'luci
 import type { Position } from '../../shared/positions'
 import { taxReport, taxYears } from '../../shared/tax'
 import { Alert, Button, Card } from './components/ui'
-import { formatDate } from './format'
+import { formatDate, formatQuantity } from './format'
 
 const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' })
 const eur = (n: number | null): string => (n === null ? '—' : EUR.format(n))
@@ -73,8 +73,13 @@ export default function TaxView({ positions }: { positions: Position[] }) {
                 <tr>
                   <td className="nowrap">{formatDate(s.date)}</td>
                   <td><span className="ticker">{s.ticker}</span><div className="muted small">{s.name}</div></td>
-                  <td className="num">{s.shares}</td>
-                  <td className="small">{s.lots.map((l) => <div key={l.date + l.quantity}>{formatDate(l.date)} × {l.quantity}</div>)}</td>
+                  <td className="num">{formatQuantity(s.shares)}</td>
+                  <td className="small">{s.lots.map((l, i) => (
+                    <div key={i}>
+                      {formatDate(l.date)} × {formatQuantity(l.quantity)}
+                      {l.quantity !== l.lotQuantity && <span className="muted"> de {formatQuantity(l.lotQuantity)}</span>}
+                    </div>
+                  ))}</td>
                   <td className="num" title={s.currency !== 'EUR' ? `Tipo BCE de la venta: ${s.eurRate ?? '—'}` : undefined}>{eur(s.transmissionEur)}</td>
                   <td className="num">{eur(s.acquisitionEur)}</td>
                   <td className="num"><Result value={s.resultEur} /></td>
