@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.16
+**Versión descrita:** 0.1.17
 
 ## Qué es
 
@@ -39,7 +39,10 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
    precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
 3. **Historial.**
 4. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
-5. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar).
+5. **Dev** (solo con el modo desarrollo activo): journal y especificación renderizados, con
+   pestañas internas; los enlaces entre documentos funcionan.
+6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar) e interruptor del modo
+   desarrollo.
 
 Cabecera de la pantalla principal: estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
 hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia e instala).
@@ -66,7 +69,7 @@ para borrar un lote y deshacer una venta.
 
 | Dónde | Qué |
 | --- | --- |
-| Carpeta elegida por el usuario | `positions.json` (posiciones, lotes, ventas, historial; escritura atómica + `.bak`), `prices-cache.json`, `settings.json` |
+| Carpeta elegida por el usuario | `positions.json` (posiciones, lotes, ventas, historial; escritura atómica + `.bak`), `prices-cache.json`, `settings.json` (ajustes: `devMode`) |
 | `%APPDATA%\Trade Logger\config.json` | Solo la ruta de la carpeta de datos |
 | Administrador de credenciales de Windows | Clave de Claude (servicio `Trade Logger`, cuenta `anthropic-api-key`) |
 

@@ -203,3 +203,14 @@ internos. Se mantienen separados.
 - Los enlaces `https` se abren en el navegador (IPC `app:open-external`, solo `https`). Además, la
   ventana ya no puede navegar ni abrir ventanas nuevas.
 - Lo aún no publicado se agrupa en «Próxima versión»; al publicar se le pone versión y fecha.
+
+## 2026-12-18 · Modo desarrollo (0.1.17)
+
+**Qué.** Interruptor en Ajustes que muestra una pestaña «Dev» con el journal y la especificación.
+
+**Cómo.**
+- Primer uso real de `settings.json`: módulo `src/main/settings.ts` con IPC `settings:get` y
+  `settings:set`. Solo acepta claves y tipos conocidos; cualquier valor ausente o inválido toma el
+  valor por defecto. Escritura atómica.
+- Los documentos se incluyen al compilar, igual que las Novedades, y se renderizan con el mismo
+  componente. Los enlaces entre `.md` cambian de documento dentro de la pestaña.

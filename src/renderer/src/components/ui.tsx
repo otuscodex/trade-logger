@@ -73,3 +73,19 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 export function Alert({ tone = 'danger', children }: { tone?: 'danger' | 'warning' | 'success'; children: ReactNode }) {
   return <div className={`alert alert-${tone}`} role="alert">{children}</div>
 }
+
+// Interruptor de encendido/apagado accesible.
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={`switch ${checked ? 'on' : ''}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="switch-thumb" />
+    </button>
+  )
+}

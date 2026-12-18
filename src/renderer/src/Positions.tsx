@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, History, Home, Loader2, Megaphone, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, History, Home, Loader2, Megaphone, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -20,6 +20,8 @@ import type { PriceQuote, PricesState } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
 import Novedades from './Novedades'
+import Dev from './Dev'
+import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../shared/settings'
 import type { UpdateStatus } from '../../main'
 import { IS_BETA } from '../../shared/edition'
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
@@ -40,13 +42,17 @@ type DialogState =
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'news' } | { kind: 'settings' }
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
 
 export default function Positions({ onHome }: { onHome: () => void }) {
   const api = window.trades
   const [data, setData] = useState<PositionsFile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<View>({ kind: 'list' })
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const changeSettings = async (patch: SettingsPatch): Promise<void> => {
+    setSettings(await api.setSettings(patch))
+  }
   const [showClosed, setShowClosed] = useState(false)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [prices, setPrices] = useState<PricesState>({ quotes: {}, error: null })
@@ -64,6 +70,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
 
   useEffect(() => {
     api.listPositions().then(apply)
+    api.getSettings().then(setSettings)
     api.getPrices().then(setPrices)
   }, [])
 
@@ -180,6 +187,11 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         <button className={`tab ${view.kind === 'news' ? 'active' : ''}`} onClick={() => setView({ kind: 'news' })}>
           <Megaphone size={16} /> Novedades
         </button>
+        {settings.devMode && (
+          <button className={`tab ${view.kind === 'dev' ? 'active' : ''}`} onClick={() => setView({ kind: 'dev' })}>
+            <Code2 size={16} /> Dev
+          </button>
+        )}
         <button className={`tab ${view.kind === 'settings' ? 'active' : ''}`} onClick={() => setView({ kind: 'settings' })}>
           <SettingsIcon size={16} /> Ajustes
         </button>
@@ -189,7 +201,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       {prices.error && <Alert tone="warning">{prices.error}</Alert>}
 
       {!data ? null : view.kind === 'settings' ? (
-        <Settings />
+        <Settings settings={settings} onChange={changeSettings} />
+      ) : view.kind === 'dev' && settings.devMode ? (
+        <Dev />
       ) : view.kind === 'news' ? (
         <Novedades />
       ) : view.kind === 'history' ? (
