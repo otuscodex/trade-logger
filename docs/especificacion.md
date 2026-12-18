@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.17
+**Versión descrita:** 0.1.18
 
 ## Qué es
 
@@ -39,7 +39,7 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
    precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
 3. **Historial.**
 4. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
-5. **Dev** (solo con el modo desarrollo activo): journal y especificación renderizados, con
+5. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
    pestañas internas; los enlaces entre documentos funcionan.
 6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar) e interruptor del modo
    desarrollo.
@@ -66,6 +66,8 @@ para borrar un lote y deshacer una venta.
   entradas del historial.
 
 ## Datos
+
+El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 
 | Dónde | Qué |
 | --- | --- |

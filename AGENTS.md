@@ -30,7 +30,7 @@ posiciones y lotes. Estas reglas valen para cualquier asistente de código que t
 - Las apps instaladas se actualizan solas desde ahí (electron-updater, instalación silenciosa).
 
 ## Documentación viva (`docs/`)
-El agente mantiene estos tres documentos al día, en el mismo PR que el cambio que los afecta.
+El agente mantiene estos documentos al día, en el mismo PR que el cambio que los afecta.
 
 - **`docs/journal.md`: la historia.** Una entrada fechada por cada decisión o cambio acordado, en
   orden cronológico: qué se hizo, por qué y cómo. Breve y concisa, pero con los detalles técnicos
@@ -39,6 +39,8 @@ El agente mantiene estos tres documentos al día, en el mismo PR que el cambio q
 - **`docs/especificacion.md`: la foto actual.** Qué es la app y cómo funciona hoy: conceptos, reglas,
   pantallas, datos, servicios externos, arquitectura y publicación. Se actualiza con cada
   funcionalidad que se fusiona, para que siempre describa la versión actual.
+- **`docs/modelo-datos.md`: el modelo de datos.** Qué ficheros guarda la app, dónde, sus campos,
+  tipos y reglas. Se actualiza en el mismo PR que cambie cualquier dato guardado.
 - **`docs/tareas.md`: lo pendiente.** Tareas comentadas y no hechas, en tres apartados: aprobadas,
   propuestas e ideas para más adelante. Lo que surja en la conversación se anota aquí.
 
