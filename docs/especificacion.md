@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.13
+**Versión descrita:** 0.1.14
 
 ## Qué es
 
@@ -39,6 +39,12 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
    precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
 3. **Historial.**
 4. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar).
+
+Cabecera de la pantalla principal: estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
+hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia e instala).
+
+Actualizaciones: la app las busca al abrir y cada hora mientras está abierta, y las descarga en
+segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión se instala al cerrar.
 
 Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.

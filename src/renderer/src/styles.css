@@ -294,3 +294,6 @@ kbd {
 
 /* Insignia de la edición Beta */
 .badge-beta { margin-left: 10px; vertical-align: middle; font-size: 12px; background: #fff7ed; color: #c2410c; border-color: #fdba74; }
+
+/* Aviso de actualización descargada */
+.update-button { color: var(--success); border-color: var(--success-border); background: var(--success-bg); }

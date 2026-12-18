@@ -4,13 +4,13 @@ import {
   HardDrive, Loader2, RefreshCw, RotateCw, TriangleAlert
 } from 'lucide-react'
 import { IS_BETA } from '../../shared/edition'
-
-const logo = IS_BETA ? logoBeta : logoNormal
 import type { UpdateStatus } from '../../main'
 import type { Paths } from '../../main/workspace'
 import { Badge, Button, Card } from './components/ui'
 import logoNormal from './assets/logo.svg'
 import logoBeta from './assets/logo-beta.svg'
+
+const logo = IS_BETA ? logoBeta : logoNormal
 import Positions from './Positions'
 
 type StepState = 'ok' | 'pending' | 'warning' | 'busy'
