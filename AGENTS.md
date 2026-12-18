@@ -42,8 +42,10 @@ El agente mantiene estos tres documentos al día, en el mismo PR que el cambio q
 - **`docs/tareas.md`: lo pendiente.** Tareas comentadas y no hechas, en tres apartados: aprobadas,
   propuestas e ideas para más adelante. Lo que surja en la conversación se anota aquí.
 
-Además, **`CHANGELOG.md`** (se crea con la tarea de Novedades): qué cambia en cada versión
-publicada, en lenguaje de usuario y sin detalles técnicos. Se actualiza cada vez que se publica.
+Además, **`CHANGELOG.md`: las novedades para usuarios.** Qué cambia en cada versión publicada, en
+lenguaje de usuario y sin detalles técnicos. La app lo muestra en la pestaña Novedades. Cada cambio
+visible para el usuario se añade en el mismo PR bajo «Próxima versión»; al publicar, ese apartado
+pasa a llamarse con la versión y la fecha (`## X.Y.Z · día de mes de año`).
 
 Flujo de trabajo:
 1. **Primero se discute.** Una idea nueva se habla con el propietario hasta estar de acuerdo. Mientras

@@ -7,6 +7,7 @@ import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 
 const api = {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:open-external', url),
   getUpdateStatus: (): Promise<unknown> => ipcRenderer.invoke('update:get-status'),
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke('update:check'),
   installUpdate: (): Promise<void> => ipcRenderer.invoke('update:install'),
