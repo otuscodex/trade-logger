@@ -129,3 +129,10 @@ es más sencillo y no pone en riesgo los datos reales.
 - La Beta se actualiza con el proveedor genérico de electron-updater desde
   `releases/download/beta` (canal `beta`, permite bajar de versión para seguir siempre la última
   compilación). La app normal solo mira la última release estable, así que no la ve.
+
+## 2026-12-18 · Convención de versiones y nueva propuesta (0.1.7)
+
+- Cada cambio sale como patch en la Beta. La subida a minor o major se decide al publicar: un PR
+  que solo cambia la versión y se publica el mismo código probado.
+- Se añade a tareas la propuesta de un aviso de actualización visible en la pantalla principal. La
+  comprobación horaria y la descarga en segundo plano ya existían desde la base.

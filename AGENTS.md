@@ -11,6 +11,9 @@ posiciones y lotes. Estas reglas valen para cualquier asistente de código que t
 - **Patch**: súbelo automáticamente en cada cambio (0.1.0 → 0.1.1), con
   `npm version <x.y.z> --no-git-tag-version`.
 - **Minor / Major**: solo cuando el propietario lo pida explícitamente.
+- Cada cambio se prueba en la Beta como patch. Si al publicar el propietario dice «publica como
+  X.Y.0», se hace un PR que solo cambia la versión (y lo anota en el journal), se fusiona y se publica:
+  sale el mismo código que se probó.
 
 ## Cambios y publicación
 - Cada cambio va en una rama con un pull request hacia `main`. Con la CI en verde, se fusiona.
