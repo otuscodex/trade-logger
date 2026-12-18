@@ -163,3 +163,7 @@ mostrados como árbol navegable.
 El dictado con Win+H no funciona bien. Se decide que la app solo acepte texto en lenguaje natural
 y que el usuario se encargue de cómo le llega. Se descarta Whisper local y se anota como propuesta
 quitar de la app las menciones al dictado.
+
+## 2026-12-18 · Tema oscuro, anotado como propuesta (0.1.13)
+
+Se acuerda un tema oscuro con selector Claro / Oscuro / Sistema en la cabecera y en Ajustes.
