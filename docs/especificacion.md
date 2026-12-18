@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.6
+**Versión descrita:** 0.1.7
 
 ## Qué es
 
@@ -106,6 +106,8 @@ Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y
 - Cada cambio en un PR hacia `main`; CI compila. Fusionar no publica la app normal.
 - `beta.yml` compila la Beta en cada cambio que llega a `main`, y a mano desde cualquier rama para
   probar antes de fusionar. Versión `X.Y.Z-beta.<nº de ejecución>`.
+- Cada cambio sube el patch. Una minor o major solo se decide al publicar («publica como X.Y.0»):
+  se cambia la versión en un PR aparte y se publica el mismo código probado en la Beta.
 - `release.yml` (lanzado a mano, solo cuando el propietario lo pide) publica la versión de
   `package.json` en GitHub Releases.
 - Las apps instaladas se actualizan solas.
