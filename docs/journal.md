@@ -281,3 +281,22 @@ marcas se distinguen por forma, no solo por color.
   de las variables del tema, así funciona en claro y oscuro.
 - No se pudo probar contra Yahoo real desde el entorno de desarrollo (sin acceso de red); se probó
   con datos inventados y se verá en la Beta.
+
+## 2026-12-18 · Exportar datos y copia de seguridad (0.1.23)
+
+**Qué.** Tarjeta «Tus datos» en Ajustes: exportar lotes y ventas a CSV, crear una copia de seguridad
+y restaurarla.
+
+**Por qué.** Los datos solo viven en la carpeta local; hacía falta una forma sencilla de llevarlos a
+Excel y de no perderlos al cambiar de equipo o tras un error.
+
+**Cómo.**
+- CSV con una fila por lote y otra por venta (`;`, coma decimal, BOM UTF-8).
+- Copia: un JSON `trade-logger-backup` versión 1 con `positions` y `settings`, sin la clave de
+  Claude ni la caché de precios.
+- Restaurar en dos pasos (IPC `backup:inspect` y `backup:restore`): el proceso principal valida el
+  fichero y guarda el pendiente; la interfaz solo confirma, nunca envía rutas.
+- Antes de reemplazar, copia de `positions.json` a `.antes-de-restaurar-<fecha>`.
+- `.gitignore` ignora los nombres de fichero que genera la app (copias, CSV e informes fiscales).
+- Ningún dato sale del equipo. La restauración real no se pudo probar aquí (sin Electron); se probó
+  la interfaz con datos inventados.

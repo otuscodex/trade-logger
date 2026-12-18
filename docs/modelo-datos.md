@@ -9,6 +9,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 | --- | --- | --- | --- |
 | `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 1` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
+| `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
 | `prices-cache.json` | Carpeta de datos | Última cotización conocida de cada ticker | Sin versión |
 | `settings.json` | Carpeta de datos | Ajustes de la app | `schemaVersion: 1` |
 | `config.json` | `%APPDATA%\Trade Logger` (o `Trade Logger Beta`) | Solo la ruta de la carpeta de datos | Sin versión |
@@ -108,6 +109,23 @@ Es una caché: se puede borrar sin perder nada.
 | `theme` | `light`, `dark` o `system` | `system` | Tema de la interfaz |
 
 Un valor ausente o no válido toma el valor por defecto.
+
+## Copia de seguridad (`trade-logger-copia-AAAA-MM-DD.json`)
+
+Fichero que crea el usuario desde Ajustes y guarda donde quiera.
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `format` | `"trade-logger-backup"` | Identifica el fichero |
+| `version` | 1 | Versión del formato de copia |
+| `createdAt` | fecha y hora ISO | Cuándo se hizo |
+| `appVersion` | texto | Versión de la app que la hizo |
+| `positions` | `PositionsFile` | El contenido completo de `positions.json` |
+| `settings` | `AppSettings` | El contenido de `settings.json` |
+
+No incluye la clave de Claude ni la caché de precios. Al restaurar se valida la forma completa de
+`positions` y, antes de sustituirlo, el `positions.json` actual se copia a
+`positions.json.antes-de-restaurar-<fecha y hora>`.
 
 ## `config.json`
 

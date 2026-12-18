@@ -305,6 +305,35 @@ export function listPositions(): PositionsResult {
   return run(load)
 }
 
+// Comprueba que un objeto tiene la forma de positions.json (para restaurar copias).
+export function isPositionsFile(x: unknown): x is PositionsFile {
+  const f = x as PositionsFile
+  const str = (v: unknown): boolean => typeof v === 'string'
+  const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v)
+  const rate = (v: unknown): boolean => v === null || num(v)
+  return (
+    !!f && f.schemaVersion === 1 && Array.isArray(f.positions) && Array.isArray(f.history) &&
+    f.positions.every((p) =>
+      !!p && str(p.id) && str(p.ticker) && str(p.currency) && Array.isArray(p.lots) && Array.isArray(p.sales) &&
+      p.lots.every((l) => !!l && str(l.id) && str(l.date) && Number.isInteger(l.quantity) && num(l.price) && num(l.fee) && num(l.expectedSellFee) && rate(l.eurRate)) &&
+      p.sales.every((s) => !!s && str(s.id) && str(s.date) && num(s.price) && num(s.fee) && rate(s.eurRate) && Array.isArray(s.lotIds))
+    ) &&
+    f.history.every((h) => !!h && str(h.id) && str(h.at) && str(h.kind) && str(h.summary))
+  )
+}
+
+// Sustituye positions.json por el de una copia, guardando antes el actual al lado.
+export function replacePositions(data: PositionsFile): string | null {
+  const file = dataFile()
+  let previous: string | null = null
+  if (existsSync(file)) {
+    previous = `${file}.antes-de-restaurar-${new Date().toISOString().replace(/[:.]/g, '-')}`
+    copyFileSync(file, previous)
+  }
+  save(data)
+  return previous
+}
+
 export function registerPositionsIpc(): void {
   ipcMain.handle('positions:list', () => run(load))
   ipcMain.handle('positions:buy', (_e, input: BuyInput) => run(() => buy(input)))

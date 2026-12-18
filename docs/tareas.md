@@ -10,7 +10,7 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+Ninguna por ahora.
 
 ## Ideas para más adelante
 

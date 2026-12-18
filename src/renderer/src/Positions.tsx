@@ -208,7 +208,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       {prices.error && <Alert tone="warning">{prices.error}</Alert>}
 
       {!data ? null : view.kind === 'settings' ? (
-        <Settings settings={settings} onChange={changeSettings} />
+        <Settings settings={settings} onChange={changeSettings} onRestored={() => { api.listPositions().then(apply); api.getSettings().then(setSettings) }} />
       ) : view.kind === 'dev' && settings.devMode ? (
         <Dev />
       ) : view.kind === 'tax' ? (
