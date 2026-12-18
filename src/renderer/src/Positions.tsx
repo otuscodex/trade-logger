@@ -380,7 +380,7 @@ function AssistantBar({ onProposal, onOpenSettings }: { onProposal: (p: Proposal
         {busy ? <Loader2 size={16} className="spin" /> : null} {busy ? 'Interpretando…' : 'Interpretar'}
       </Button>
       <p className="assistant-hint muted small">
-        Para dictar, pulsa <kbd>Win</kbd> + <kbd>H</kbd> con el cursor en la caja. Siempre podrás revisar antes de guardar.
+        Escribe en lenguaje natural lo que has hecho. Siempre podrás revisar antes de guardar.
       </p>
       {message && (
         <div className="assistant-message">

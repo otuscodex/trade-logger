@@ -179,3 +179,10 @@ aplicarlas solo estaba en la pantalla de bienvenida; quien la deja abierta no se
 **Cómo.** El componente escucha el estado del actualizador (`update:status`) y solo aparece en el
 estado `ready`. Al pulsarlo llama a `quitAndInstall`. Sin pulsarlo, se instala al cerrar
 (`autoInstallOnAppQuit`). Vale para las dos ediciones.
+
+## 2026-12-18 · Sin referencias al dictado (0.1.15)
+
+**Qué.** La barra del intérprete queda como una entrada de texto en lenguaje natural. Se quitan el
+atajo Win+H, las menciones al dictado y al audio, y el estilo `kbd` que ya no se usaba.
+
+**Por qué.** El dictado de Windows no funcionaba bien. Cada usuario hace llegar el texto como quiera.
