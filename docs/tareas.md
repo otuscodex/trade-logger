@@ -10,8 +10,7 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Gráfico de evolución** de cada posición desde la compra.
-2. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+1. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 

@@ -6,6 +6,7 @@ import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assist
 import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
+import type { HistoryResult } from '../shared/history'
 import type { ExportResult } from '../main/tax'
 
 const api = {
@@ -30,6 +31,7 @@ const api = {
   getPrices: (): Promise<PricesState> => ipcRenderer.invoke('prices:get'),
   refreshPrices: (symbols: string[]): Promise<PricesState> => ipcRenderer.invoke('prices:refresh', symbols),
   lookupTicker: (symbol: string): Promise<LookupResult> => ipcRenderer.invoke('prices:lookup', symbol),
+  getHistory: (symbol: string, from: string): Promise<HistoryResult> => ipcRenderer.invoke('prices:history', symbol, from),
   ecbRate: (currency: string, date: string): Promise<RateResult> => ipcRenderer.invoke('fx:ecb', currency, date),
   interpret: (text: string): Promise<InterpretResult> => ipcRenderer.invoke('assistant:interpret', text),
   getKeyStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:key-status'),
