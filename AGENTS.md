@@ -42,6 +42,9 @@ El agente mantiene estos tres documentos al día, en el mismo PR que el cambio q
 - **`docs/tareas.md`: lo pendiente.** Tareas comentadas y no hechas, en tres apartados: aprobadas,
   propuestas e ideas para más adelante. Lo que surja en la conversación se anota aquí.
 
+Además, **`CHANGELOG.md`** (se crea con la tarea de Novedades): qué cambia en cada versión
+publicada, en lenguaje de usuario y sin detalles técnicos. Se actualiza cada vez que se publica.
+
 Flujo de trabajo:
 1. **Primero se discute.** Una idea nueva se habla con el propietario hasta estar de acuerdo. Mientras
    se discute no se toca código.
