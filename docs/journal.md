@@ -141,3 +141,9 @@ es más sencillo y no pone en riesgo los datos reales.
 
 Se acuerda el orden: primero se discute una idea, después se anota en tareas con lo acordado, y
 solo se implementa cuando el propietario lo indica, con las tareas y el orden que él elija.
+
+## 2026-12-18 · Novedades y modo desarrollo, anotados como propuestas (0.1.9)
+
+Se acuerda separar las novedades para usuarios (`CHANGELOG.md`, por versión publicada) del journal
+técnico, y mostrar ambos en la app sin duplicar contenido: los `.md` se incluyen al compilar y se
+renderizan. El journal y la especificación quedan tras un modo desarrollo activable en Ajustes.
