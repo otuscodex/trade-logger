@@ -291,3 +291,6 @@ kbd {
 .settings-facts { list-style: none; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .settings-facts li { display: flex; gap: 8px; align-items: flex-start; }
 .settings-facts svg { flex-shrink: 0; margin-top: 2px; color: var(--success); }
+
+/* Insignia de la edición Beta */
+.badge-beta { margin-left: 10px; vertical-align: middle; font-size: 12px; background: #fff7ed; color: #c2410c; border-color: #fdba74; }

@@ -1,12 +1,13 @@
 import { app, dialog, shell, ipcMain, BrowserWindow } from 'electron'
 import { dirname, join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { APP_NAME } from '../shared/edition'
 
 // Estructura de la carpeta de datos del usuario:
 //   Trade Logger Data/
 //     positions.json    posiciones, lotes y ventas
 //     settings.json     ajustes de la app
-export const DEFAULT_DATA_FOLDER_NAME = 'Trade Logger Data'
+export const DEFAULT_DATA_FOLDER_NAME = `${APP_NAME} Data`
 export const SETTINGS_FILE = 'settings.json'
 // Subcarpetas que se crean al preparar la carpeta de datos (de momento, ninguna).
 const SUBFOLDERS: string[] = []
@@ -78,7 +79,7 @@ export function registerWorkspaceIpc(getWindow: () => BrowserWindow | null): voi
   ipcMain.handle('workspace:choose', async () => {
     const win = getWindow()
     const options: Electron.OpenDialogOptions = {
-      title: 'Elige la carpeta de datos de Trade Logger',
+      title: `Elige la carpeta de datos de ${APP_NAME}`,
       buttonLabel: 'Usar esta carpeta',
       defaultPath: currentDataDir() ?? app.getPath('documents'),
       properties: ['openDirectory', 'createDirectory']

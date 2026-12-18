@@ -6,6 +6,11 @@ import { registerWorkspaceIpc } from './workspace'
 import { registerPositionsIpc } from './positions'
 import { registerPricesIpc } from './prices'
 import { registerAssistantIpc } from './assistant'
+import { APP_NAME, IS_BETA } from '../shared/edition'
+
+// La Beta usa su propio %APPDATA%\Trade Logger Beta, separado de la app normal.
+app.setName(APP_NAME)
+app.setPath('userData', join(app.getPath('appData'), APP_NAME))
 
 export type UpdateStatus =
   | { state: 'idle' }
@@ -62,7 +67,7 @@ function createWindow(): void {
     center: true,
     show: false,
     backgroundColor: '#f8fafc', // = --background de styles.css
-    title: 'Trade Logger',
+    title: APP_NAME,
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -91,6 +96,12 @@ function setupAutoUpdater(): void {
   }
 
   autoUpdater.autoDownload = true
+  if (IS_BETA) {
+    // La Beta lee beta.yml de su propia release; instala siempre la última beta, aunque
+    // tenga un número de versión menor que la instalada.
+    autoUpdater.channel = 'beta'
+    autoUpdater.allowDowngrade = true
+  }
   autoUpdater.autoInstallOnAppQuit = true
 
   autoUpdater.on('checking-for-update', () => sendStatus({ state: 'checking' }))

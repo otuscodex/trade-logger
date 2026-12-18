@@ -109,3 +109,23 @@ proyecto, y trabajar las tareas de una en una, solo cuando el propietario las ap
 
 **Cómo.** Se retiraron del repo las menciones al nombre del propietario. Regla nueva: ningún dato
 personal, clave ni identidad en estos documentos.
+
+## 2026-12-18 · Edición Beta para probar antes de publicar (0.1.6)
+
+**Qué.** Una segunda app, «Trade Logger Beta», que se instala junto a la normal y se actualiza
+sola con cada cambio, antes de publicar la versión normal.
+
+**Por qué.** Hasta ahora una novedad solo se podía probar después de publicarla. Se eligió un canal
+beta frente a montar un entorno de desarrollo en el equipo del propietario (Node, Git, compilación):
+es más sencillo y no pone en riesgo los datos reales.
+
+**Cómo.**
+- La edición se decide al compilar (`TRADE_LOGGER_BETA=1`). La Beta tiene otro appId, nombre,
+  carpeta de `%APPDATA%`, carpeta de datos sugerida, entrada en el Administrador de credenciales,
+  icono naranja e insignia «Beta».
+- Workflow `beta.yml`: en cada push a `main` (y a mano desde cualquier rama) compila la Beta con
+  versión `X.Y.Z-beta.N` y reemplaza la prerelease `beta` con el instalador, el `.blockmap` y
+  `beta.yml`.
+- La Beta se actualiza con el proveedor genérico de electron-updater desde
+  `releases/download/beta` (canal `beta`, permite bajar de versión para seguir siempre la última
+  compilación). La app normal solo mira la última release estable, así que no la ve.

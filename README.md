@@ -13,6 +13,11 @@ El instalador aún no está firmado, así que Windows SmartScreen puede avisar: 
 
 La app comprueba sola si hay versiones nuevas, las descarga y te ofrece reiniciar para aplicarlas.
 
+### Versión de prueba (Beta)
+«Trade Logger Beta» se instala junto a la normal, con sus propios datos, y recibe cada cambio antes
+de que se publique. Descarga `TradeLoggerBeta-Setup-….exe` desde la
+[release beta](https://github.com/otuscodex/trade-logger/releases/tag/beta).
+
 ## Desarrollo
     npm install
     npm run dev

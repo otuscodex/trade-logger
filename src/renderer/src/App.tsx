@@ -3,10 +3,14 @@ import {
   ArrowRight, CheckCircle2, Circle, Download, FolderOpen, FolderPlus,
   HardDrive, Loader2, RefreshCw, RotateCw, TriangleAlert
 } from 'lucide-react'
+import { IS_BETA } from '../../shared/edition'
+
+const logo = IS_BETA ? logoBeta : logoNormal
 import type { UpdateStatus } from '../../main'
 import type { Paths } from '../../main/workspace'
 import { Badge, Button, Card } from './components/ui'
-import logo from './assets/logo.svg'
+import logoNormal from './assets/logo.svg'
+import logoBeta from './assets/logo-beta.svg'
 import Positions from './Positions'
 
 type StepState = 'ok' | 'pending' | 'warning' | 'busy'
@@ -78,7 +82,7 @@ function Welcome({ onEnter }: { onEnter: () => void }) {
       <header className="header">
         <img src={logo} alt="" width={40} height={40} />
         <div>
-          <h1>Trade Logger</h1>
+          <h1>Trade Logger{IS_BETA ? <span className="badge badge-beta">Beta</span> : null}</h1>
           <p className="muted">Antes de empezar, revisemos que todo está en orden.</p>
         </div>
       </header>

@@ -1,0 +1,60 @@
+name: Beta
+
+# Compila «Trade Logger Beta» y la publica en la release «beta» (prerelease), que se
+# reemplaza cada vez. La Beta instalada se actualiza sola desde ahí; la app normal no la ve.
+# Se lanza en cada cambio que llega a main y a mano desde cualquier rama
+# (Actions → Beta → Run workflow) para probar un cambio antes de fusionarlo.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta
+  cancel-in-progress: true
+
+jobs:
+  beta-windows:
+    runs-on: windows-latest
+    env:
+      TRADE_LOGGER_BETA: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Versión beta
+        id: v
+        shell: bash
+        run: |
+          BASE="$(node -p "require('./package.json').version")"
+          V="$BASE-beta.${{ github.run_number }}"
+          npm version "$V" --no-git-tag-version --allow-same-version
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Compilar el instalador Beta
+        run: npm run dist:beta
+      - name: Publicar en la release «beta»
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          ls release
+          # El fichero de actualización de la Beta es beta.yml.
+          [ -f release/beta.yml ] || cp release/latest.yml release/beta.yml
+          gh release delete beta --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create beta \
+            "release/TradeLoggerBeta-Setup-$V.exe" \
+            "release/TradeLoggerBeta-Setup-$V.exe.blockmap" \
+            release/beta.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Beta $V" \
+            --notes "Versión de prueba $V, compilada desde \`${GITHUB_REF_NAME}\` (${GITHUB_SHA:0:7}). Instala «Trade Logger Beta» junto a la app normal, con sus propios datos."

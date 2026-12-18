@@ -20,6 +20,10 @@ posiciones y lotes. Estas reglas valen para cualquier asistente de código que t
   `package.json` en ese momento: compila en Windows y sube la etiqueta `vX.Y.Z`,
   el instalador, el `.blockmap` y `latest.yml` a GitHub Releases.
 - Las etiquetas las crea el workflow, nunca a mano.
+- **Beta:** cada cambio que llega a `main` se compila solo como «Trade Logger Beta» (workflow
+  `beta.yml`) y se publica en la prerelease `beta`, que se reemplaza cada vez. El propietario lo
+  prueba ahí antes de pedir la publicación. Para probar algo antes de fusionarlo, se lanza
+  `beta.yml` a mano sobre la rama del PR. La Beta nunca toca los datos de la app normal.
 - Las apps instaladas se actualizan solas desde ahí (electron-updater, instalación silenciosa).
 
 ## Documentación viva (`docs/`)

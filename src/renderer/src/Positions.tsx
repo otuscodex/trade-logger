@@ -19,9 +19,13 @@ import {
 import type { PriceQuote, PricesState } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
+import { IS_BETA } from '../../shared/edition'
+
+const logo = IS_BETA ? logoBeta : logoNormal
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { formatDate, formatMoney, formatQuantity, numberToInput, parseNumber, today } from './format'
-import logo from './assets/logo.svg'
+import logoNormal from './assets/logo.svg'
+import logoBeta from './assets/logo-beta.svg'
 
 type BuyInitial = { ticker?: string; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
 type SellInitial = { lots?: number | null; price?: number | null; date?: string | null; fee?: number | null }
@@ -144,7 +148,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       <header className="header header-app">
         <img src={logo} alt="" width={40} height={40} />
         <div>
-          <h1>Trade Logger</h1>
+          <h1>Trade Logger{IS_BETA ? <span className="badge badge-beta">Beta</span> : null}</h1>
           <p className="muted">Posiciones por lotes, vendidas siempre en orden FIFO.</p>
         </div>
         <div className="header-actions">
