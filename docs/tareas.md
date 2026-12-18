@@ -27,11 +27,16 @@ Ninguna por ahora.
    (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`: campos, tipos y reglas) y
    un visor de ese documento en la pestaña «Dev», renderizado igual que el journal y la
    especificación.
-5. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+5. **Visor de datos crudos.** En la pestaña «Dev», los ficheros JSON que guarda la app
+   (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como un árbol navegable
+   y fácil de leer: nodos plegables, número de elementos, fechas e importes legibles. Solo lectura.
+   La clave de Claude nunca aparece, porque no está en esos ficheros sino en el Administrador de
+   credenciales.
+6. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-6. **Gráfico de evolución** de cada posición desde la compra.
-7. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+7. **Gráfico de evolución** de cada posición desde la compra.
+8. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 

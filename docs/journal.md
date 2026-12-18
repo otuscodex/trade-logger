@@ -152,3 +152,8 @@ renderizan. El journal y la especificación quedan tras un modo desarrollo activ
 
 Se acuerda documentar el modelo de datos en `docs/modelo-datos.md` y verlo en la pestaña «Dev».
 El versionado del modelo queda como idea por definir.
+
+## 2026-12-18 · Visor de datos crudos, anotado como propuesta (0.1.11)
+
+Se acuerda un visor de solo lectura, en la pestaña «Dev», de los JSON que guarda la app,
+mostrados como árbol navegable.
