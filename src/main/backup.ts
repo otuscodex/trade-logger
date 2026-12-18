@@ -1,11 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPositionsFile, listPositions, replacePositions } from './positions'
+import { listPositions, parsePositionsFile, replacePositions } from './positions'
 import { readSettings, writeAllSettings } from './settings'
 import { getPaths } from './workspace'
 import type { BackupFile, FileActionResult, InspectResult, RestoreResult } from '../shared/backup'
-import { lotsInFifoOrder, type PositionsFile } from '../shared/positions'
+import { lotsInFifoOrder, roundQuantity, soldQuantity, type PositionsFile } from '../shared/positions'
 
 const stamp = (): string => new Date().toISOString().slice(0, 10)
 const dmy = (iso: string): string => iso.split('-').reverse().join('/')
@@ -13,22 +13,28 @@ const num = (n: number | null): string =>
   n === null ? '' : n.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 6, useGrouping: false })
 
 // Un CSV con una fila por compra (lote) y otra por venta, para abrir en Excel en español.
+// En las compras, cuántas acciones se han vendido y cuántas quedan; en las ventas, de qué lotes salen.
 function toCsv(data: PositionsFile): string {
   const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const rows: string[][] = [[
     'Tipo', 'Fecha', 'Ticker', 'Nombre', 'Bolsa', 'Divisa', 'Acciones', 'Precio', 'Comisión',
-    'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Estado', 'Fecha de venta'
+    'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Vendidas', 'Quedan', 'Lotes de la venta'
   ]]
   for (const p of data.positions) {
-    const saleDate = new Map(p.sales.map((s) => [s.id, s.date]))
     for (const l of lotsInFifoOrder(p)) {
-      rows.push(['Compra', dmy(l.date), p.ticker, p.name, p.exchange, p.currency, String(l.quantity), num(l.price), num(l.fee),
-        num(l.expectedSellFee), num(l.eurRate), l.id, l.saleId ? 'Vendido' : 'Abierto', l.saleId ? dmy(saleDate.get(l.saleId) ?? '') : ''])
+      const sold = soldQuantity(p, l.id)
+      rows.push(['Compra', dmy(l.date), p.ticker, p.name, p.exchange, p.currency, num(l.quantity), num(l.price), num(l.fee),
+        num(l.expectedSellFee), num(l.eurRate), l.id, num(sold), num(roundQuantity(l.quantity - sold)), ''])
     }
     for (const s of [...p.sales].sort((a, b) => a.date.localeCompare(b.date))) {
-      const shares = p.lots.filter((l) => s.lotIds.includes(l.id)).reduce((t, l) => t + l.quantity, 0)
-      rows.push(['Venta', dmy(s.date), p.ticker, p.name, p.exchange, p.currency, String(shares), num(s.price), num(s.fee),
-        '', num(s.eurRate), s.lotIds.join(' '), '', ''])
+      const from = s.parts
+        .map((part) => {
+          const lot = p.lots.find((l) => l.id === part.lotId)
+          return `${lot ? dmy(lot.date) : part.lotId} × ${num(part.quantity)}`
+        })
+        .join(', ')
+      rows.push(['Venta', dmy(s.date), p.ticker, p.name, p.exchange, p.currency, num(s.quantity), num(s.price), num(s.fee),
+        '', num(s.eurRate), '', '', '', from])
     }
   }
   return '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
@@ -100,11 +106,13 @@ export function registerBackupIpc(getWindow: () => BrowserWindow | null): void {
     } catch {
       return { ok: false, error: 'El fichero no es un JSON válido.' }
     }
-    if (parsed?.format !== 'trade-logger-backup' || parsed.version !== 1 || !isPositionsFile(parsed.positions)) {
+    // Las copias anteriores a la 0.1.25 llevan las posiciones en el formato 1; se convierten aquí.
+    const positions = parsed?.format === 'trade-logger-backup' && parsed.version === 1 ? parsePositionsFile(parsed.positions) : null
+    if (!positions) {
       return { ok: false, error: 'El fichero no es una copia de seguridad de Trade Logger que esta versión entienda.' }
     }
-    pending = parsed
-    const p = parsed.positions
+    pending = { ...parsed, positions }
+    const p = positions
     return {
       ok: true,
       summary: {

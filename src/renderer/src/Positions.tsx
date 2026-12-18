@@ -3,10 +3,14 @@ import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, History, Home, Loader2, 
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
+  isTouched,
   lastSale,
   lotCost,
   lotsInFifoOrder,
   openLots,
+  planSale,
+  roundQuantity,
+  isValidQuantity,
   saleResult,
   summarize,
   type BuyInput,
@@ -35,7 +39,7 @@ import logoBeta from './assets/logo-beta.svg'
 const logo = IS_BETA ? logoBeta : logoNormal
 
 type BuyInitial = { ticker?: string; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
-type SellInitial = { lots?: number | null; price?: number | null; date?: string | null; fee?: number | null }
+type SellInitial = { quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
@@ -130,7 +134,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           setDialog({
             kind: 'confirm',
             title: 'Borrar lote',
-            text: `Propuesta: borrar la compra del ${formatDate(lot.date)} de ${lot.quantity} acciones de ${p.ticker}. Quedará anotado en el historial.`,
+            text: `Propuesta: borrar la compra del ${formatDate(lot.date)} de ${formatQuantity(lot.quantity)} acciones de ${p.ticker}. Quedará anotado en el historial.`,
             confirm: 'Borrar',
             action: () => api.deleteLot(p.id, lot.id)
           })
@@ -229,7 +233,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
             setDialog({
               kind: 'confirm',
               title: 'Borrar lote',
-              text: `Se borrará la compra del ${formatDate(lot.date)} de ${lot.quantity} acciones de ${selected.ticker}. Quedará anotado en el historial.`,
+              text: `Se borrará la compra del ${formatDate(lot.date)} de ${formatQuantity(lot.quantity)} acciones de ${selected.ticker}. Quedará anotado en el historial.`,
               confirm: 'Borrar',
               action: () => api.deleteLot(selected.id, lot.id)
             })
@@ -535,10 +539,12 @@ function PositionDetail({
 }) {
   const s = summarize(p)
   const lots = lotsInFifoOrder(p)
-  const nextToSell = openLots(p)[0]?.id
+  const open = openLots(p)
+  const openById = new Map(open.map((x) => [x.id, x]))
+  const nextToSell = open[0]?.id
   const sales = [...p.sales].sort((a, b) => b.date.localeCompare(a.date))
   const last = lastSale(p)
-  const l = q && s.openLots ? latent(openLots(p), q.price) : null
+  const l = q && s.openLots ? latent(open, q.price) : null
 
   return (
     <div className="detail">
@@ -552,14 +558,14 @@ function PositionDetail({
         </div>
         <div className="header-actions">
           <Button variant="outline" onClick={onSell} disabled={s.openLots === 0}>
-            <TrendingDown size={16} /> Vender lotes
+            <TrendingDown size={16} /> Vender
           </Button>
           <Button onClick={onBuyMore}><Plus size={16} /> Comprar más</Button>
         </div>
       </div>
 
       <div className="stats">
-        <Stat label="Lotes abiertos" value={`${s.openLots}`} hint={`${formatQuantity(s.openShares)} acciones`} />
+        <Stat label="Acciones abiertas" value={formatQuantity(s.openShares)} hint={`En ${s.openLots} ${s.openLots === 1 ? 'lote' : 'lotes'}`} />
         <Stat label="Precio actual" value={q ? formatMoney(q.price, p.currency) : '—'}
           hint={q ? `Precio medio ${s.openShares ? formatMoney(s.averagePrice, p.currency) : '—'} · ${q.marketTime ? new Date(q.marketTime).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : ''}` : 'Sin precio todavía'} />
         <Stat label="Resultado latente" value={l ? <Pnl value={l.result} currency={p.currency} /> : '—'}
@@ -591,29 +597,37 @@ function PositionDetail({
           </thead>
           <tbody>
             {lots.map((lot) => {
-              const sale = lot.saleId ? p.sales.find((x) => x.id === lot.saleId) : undefined
+              const rest = openById.get(lot.id) // lo que queda abierto del lote, con sus comisiones en proporción
+              const touched = isTouched(p, lot.id)
+              const lastSaleOfLot = touched
+                ? p.sales.filter((x) => x.parts.some((part) => part.lotId === lot.id)).map((x) => x.date).sort().pop()
+                : undefined
               return (
-                <tr key={lot.id} className={sale ? 'row-closed' : ''}>
+                <tr key={lot.id} className={rest ? '' : 'row-closed'}>
                   <td>{formatDate(lot.date)}</td>
-                  <td className="num">{formatQuantity(lot.quantity)}</td>
+                  <td className="num">
+                    {rest && touched ? (
+                      <div className="stack">{formatQuantity(lot.quantity)}<span className="muted small">quedan {formatQuantity(rest.quantity)}</span></div>
+                    ) : formatQuantity(lot.quantity)}
+                  </td>
                   <td className="num">{formatMoney(lot.price, p.currency)}</td>
                   <td className="num">{formatMoney(lot.fee, p.currency)}</td>
                   <td className="num">{formatMoney(lotCost(lot), p.currency)}</td>
-                  <td className="num">{sale ? '—' : formatMoney(lot.expectedSellFee, p.currency)}</td>
+                  <td className="num">{rest ? formatMoney(rest.expectedSellFee, p.currency) : '—'}</td>
                   {p.currency !== 'EUR' && <td className="num">{lot.eurRate ? formatQuantity(lot.eurRate) : <Badge tone="warning">Falta</Badge>}</td>}
                   <td className="num">
-                    {!sale && q ? (() => {
-                      const r = latent([lot], q.price)
+                    {rest && q ? (() => {
+                      const r = latent([rest], q.price)
                       return <div className="stack"><Pnl value={r.result} currency={p.currency} /><Pct value={r.pct} /></div>
                     })() : '—'}
                   </td>
                   <td>
-                    {sale ? <Badge>Vendido el {formatDate(sale.date)}</Badge>
+                    {!rest ? <Badge>Vendido el {formatDate(lastSaleOfLot ?? lot.date)}</Badge>
                       : lot.id === nextToSell ? <Badge tone="info">Siguiente en venderse</Badge>
                       : <Badge tone="success">Abierto</Badge>}
                   </td>
                   <td className="row-actions">
-                    {!sale && (
+                    {!touched && (
                       <>
                         <Button variant="ghost" size="sm" onClick={() => onEditLot(lot)} title="Corregir"><Pencil size={14} /></Button>
                         <Button variant="ghost" size="sm" onClick={() => onDeleteLot(lot)} title="Borrar"><Trash2 size={14} /></Button>
@@ -653,7 +667,7 @@ function PositionDetail({
                 return (
                   <tr key={sale.id}>
                     <td>{formatDate(sale.date)} {sale.id === last?.id && <Badge>Última</Badge>}</td>
-                    <td className="num">{sale.lotIds.length}</td>
+                    <td className="num">{sale.parts.length}</td>
                     <td className="num">{formatQuantity(r.shares)}</td>
                     <td className="num">{formatMoney(sale.price, p.currency)}</td>
                     <td className="num">{formatMoney(r.proceeds, p.currency)}</td>
@@ -809,6 +823,9 @@ function AssistantNote({ show }: { show?: boolean }) {
   )
 }
 
+const QUANTITY_ERROR = 'La cantidad de acciones debe ser mayor que cero, con 6 decimales como máximo.'
+const round2 = (n: number): number => Math.round(n * 100) / 100
+
 const n2i = (v: number | null | undefined, fallback = ''): string => (v === null || v === undefined ? fallback : numberToInput(v))
 
 function BuyDialog({
@@ -868,7 +885,7 @@ function BuyDialog({
     if (!ticker.trim()) return setLocal('Falta el ticker.')
     if (!/^[A-Za-z]{3}$/.test(currency)) return setLocal('La divisa debe ser un código de 3 letras (EUR, USD…).')
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
-    if (!Number.isInteger(quantity.value) || quantity.value <= 0) return setLocal('La cantidad debe ser un número entero de acciones.')
+    if (!isValidQuantity(quantity.value)) return setLocal(QUANTITY_ERROR)
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
     if (!(feeValue(fee.raw) >= 0) || !(feeValue(sellFee.raw) >= 0)) return setLocal('Revisa las comisiones.')
     setLocal(null)
@@ -884,7 +901,7 @@ function BuyDialog({
     <form onSubmit={submit}>
       <Dialog
         title={position ? `Comprar más ${position.ticker}` : 'Nueva compra'}
-        description="Cada compra es un lote. Los lotes se venden completos y en orden FIFO."
+        description="Cada compra es un lote. Admite fracciones de acción. Al vender, las acciones salen de los lotes más antiguos (FIFO)."
         onClose={onClose}
         footer={
           <>
@@ -933,8 +950,8 @@ function BuyDialog({
           <Field label="Fecha de compra">
             <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <Field label="Acciones" hint="Solo acciones enteras">
-            <input className="input" inputMode="numeric" value={quantity.raw} onChange={(e) => quantity.setRaw(e.target.value)} autoFocus={locked} />
+          <Field label="Acciones" hint="Admite fracciones (hasta 6 decimales)">
+            <input className="input" inputMode="decimal" value={quantity.raw} onChange={(e) => quantity.setRaw(e.target.value)} autoFocus={locked} />
           </Field>
           <Field label={`Precio por acción (${currency})`}>
             <input className="input" inputMode="decimal" value={price.raw} onChange={(e) => price.setRaw(e.target.value)} />
@@ -963,37 +980,47 @@ function SellDialog({
   onSubmit: (input: SellInput) => Promise<void>
 }) {
   const open = openLots(p)
-  const initialCount = initial?.lots && Number.isInteger(initial.lots) && initial.lots >= 1 ? Math.min(initial.lots, open.length) : 1
-  const [count, setCount] = useState(initialCount)
+  const available = roundQuantity(open.reduce((t, l) => t + l.quantity, 0))
+  const asked = initial?.quantity ?? null
+  const initialQuantity = asked !== null && asked > 0 ? Math.min(asked, available) : open[0]?.quantity ?? 0
+  const quantity = useNumberField(numberToInput(initialQuantity))
   const [date, setDate] = useState(initial?.date ?? today())
   const price = useNumberField(n2i(initial?.price))
-  const selling = open.slice(0, count)
-  const fee = useNumberField(n2i(initial?.fee, numberToInput(selling.reduce((s, l) => s + l.expectedSellFee, 0))))
+  // Qué trozos de qué lotes salen con esa cantidad (FIFO), con lo que queda abierto de cada uno.
+  const plan = (q: number) =>
+    isValidQuantity(q) ? planSale(p, q)?.map((part) => ({ part, lot: open.find((l) => l.id === part.lotId)! })) ?? null : null
+  // Comisión de venta propuesta: la prevista de cada lote, en proporción a lo que se vende de él.
+  const expectedFee = (q: number): number =>
+    round2((plan(q) ?? []).reduce((t, { part, lot }) => t + lot.expectedSellFee * (part.quantity / lot.quantity), 0))
+  const fee = useNumberField(n2i(initial?.fee, numberToInput(expectedFee(initialQuantity))))
   const rate = useEcbRate(p.currency, date)
   const [local, setLocal] = useState<string | null>(null)
-  const shares = selling.reduce((s, l) => s + l.quantity, 0)
-  const cost = selling.reduce((s, l) => s + lotCost(l), 0)
-  const preview = price.value > 0 ? shares * price.value - cost - feeValue(fee.raw) : null
+  const selling = plan(quantity.value)
+  const cost = (selling ?? []).reduce((t, { part, lot }) => t + lot.price * part.quantity + lot.fee * (part.quantity / lot.quantity), 0)
+  const preview = selling && price.value > 0 ? quantity.value * price.value - cost - feeValue(fee.raw) : null
 
-  const changeCount = (n: number): void => {
-    setCount(n)
-    fee.setRaw(numberToInput(open.slice(0, n).reduce((s, l) => s + l.expectedSellFee, 0)))
+  const changeQuantity = (raw: string): void => {
+    quantity.setRaw(raw)
+    const q = parseNumber(raw)
+    if (plan(q)) fee.setRaw(numberToInput(expectedFee(q)))
   }
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
+    if (!isValidQuantity(quantity.value)) return setLocal(QUANTITY_ERROR)
+    if (!selling) return setLocal(`Solo tienes ${formatQuantity(available)} acciones abiertas.`)
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
     if (!(feeValue(fee.raw) >= 0)) return setLocal('La comisión no es válida.')
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
     setLocal(null)
-    await onSubmit({ positionId: p.id, lots: count, date, price: price.value, fee: feeValue(fee.raw), eurRate: rateValue(rate.raw) })
+    await onSubmit({ positionId: p.id, quantity: quantity.value, date, price: price.value, fee: feeValue(fee.raw), eurRate: rateValue(rate.raw) })
   }
 
   return (
     <form onSubmit={submit}>
       <Dialog
         title={`Vender ${p.ticker}`}
-        description="Se venden lotes completos, empezando siempre por el más antiguo (FIFO)."
+        description="Las acciones salen siempre de los lotes más antiguos (FIFO). Una venta puede vaciar varios lotes y dejar el último a medias."
         onClose={onClose}
         footer={
           <>
@@ -1003,17 +1030,14 @@ function SellDialog({
         }
       >
         <AssistantNote show={fromAssistant} />
-        {initial?.lots && initial.lots > open.length && <Alert tone="warning">Pediste {initial.lots} lotes, pero solo hay {open.length} abiertos.</Alert>}
+        {asked !== null && asked > available && <Alert tone="warning">Pediste {formatQuantity(asked)} acciones, pero solo hay {formatQuantity(available)} abiertas.</Alert>}
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
-          <Field label="Lotes que vendes" hint={`Tienes ${open.length} abiertos`}>
-            <select className="input" value={count} onChange={(e) => changeCount(Number(e.target.value))} autoFocus>
-              {open.map((_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {i + 1} {i === 0 ? 'lote' : 'lotes'} ({formatQuantity(open.slice(0, i + 1).reduce((s, l) => s + l.quantity, 0))} acciones)
-                </option>
-              ))}
-            </select>
+          <Field label="Acciones que vendes" hint={`Tienes ${formatQuantity(available)} abiertas`}>
+            <div className="input-with-button">
+              <input className="input" inputMode="decimal" value={quantity.raw} onChange={(e) => changeQuantity(e.target.value)} autoFocus />
+              <Button type="button" variant="outline" size="sm" onClick={() => changeQuantity(numberToInput(available))}>Todas</Button>
+            </div>
           </Field>
           <Field label="Fecha de venta">
             <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
@@ -1021,20 +1045,30 @@ function SellDialog({
           <Field label={`Precio por acción (${p.currency})`}>
             <input className="input" inputMode="decimal" value={price.raw} onChange={(e) => price.setRaw(e.target.value)} />
           </Field>
-          <Field label={`Comisión de venta real (${p.currency})`} hint="Propuesta: la prevista en los lotes">
+          <Field label={`Comisión de venta real (${p.currency})`} hint="Propuesta: la prevista en los lotes, en proporción">
             <input className="input" inputMode="decimal" value={fee.raw} onChange={(e) => fee.setRaw(e.target.value)} />
           </Field>
           <RateField currency={p.currency} field={rate} />
         </div>
         <div className="sell-preview">
-          <div className="muted small">Se venden:</div>
-          <ul>
-            {selling.map((l) => (
-              <li key={l.id}>
-                Lote del {formatDate(l.date)}: {formatQuantity(l.quantity)} acciones a {formatMoney(l.price, p.currency)}
-              </li>
-            ))}
-          </ul>
+          {selling ? (
+            <>
+              <div className="muted small">Salen de:</div>
+              <ul>
+                {selling.map(({ part, lot }) => {
+                  const left = roundQuantity(lot.quantity - part.quantity)
+                  return (
+                    <li key={lot.id}>
+                      Lote del {formatDate(lot.date)}: {formatQuantity(part.quantity)} {part.quantity === 1 ? 'acción' : 'acciones'} a {formatMoney(lot.price, p.currency)}
+                      {left > 0 ? <span className="muted"> (quedan {formatQuantity(left)})</span> : <span className="muted"> (se vacía)</span>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          ) : (
+            <div className="muted small">Indica una cantidad entre 0 y {formatQuantity(available)}.</div>
+          )}
           {preview !== null && (
             <div>Resultado estimado: <Pnl value={preview} currency={p.currency} /></div>
           )}
@@ -1066,7 +1100,7 @@ function EditLotDialog({
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
-    if (!Number.isInteger(quantity.value) || quantity.value <= 0) return setLocal('La cantidad debe ser un número entero de acciones.')
+    if (!isValidQuantity(quantity.value)) return setLocal(QUANTITY_ERROR)
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
     if (!(feeValue(fee.raw) >= 0) || !(feeValue(sellFee.raw) >= 0)) return setLocal('Revisa las comisiones.')
     setLocal(null)
@@ -1092,8 +1126,8 @@ function EditLotDialog({
           <Field label="Fecha de compra">
             <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <Field label="Acciones">
-            <input className="input" inputMode="numeric" value={quantity.raw} onChange={(e) => quantity.setRaw(e.target.value)} autoFocus />
+          <Field label="Acciones" hint="Admite fracciones (hasta 6 decimales)">
+            <input className="input" inputMode="decimal" value={quantity.raw} onChange={(e) => quantity.setRaw(e.target.value)} autoFocus />
           </Field>
           <Field label={`Precio por acción (${p.currency})`}>
             <input className="input" inputMode="decimal" value={price.raw} onChange={(e) => price.setRaw(e.target.value)} />

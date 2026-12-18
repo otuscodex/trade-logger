@@ -9,6 +9,10 @@ Ya disponible en Trade Logger Beta.
 - **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
+- **Fracciones de acción.** Puedes comprar y vender cantidades con decimales (hasta 6). Al vender
+  indicas cuántas acciones, no cuántos lotes: salen de los lotes más antiguos, aunque eso deje un
+  lote a medias. El informe fiscal muestra cada trozo de lote con su parte de comisión. Tus datos
+  se convierten solos al nuevo formato y se guarda una copia del fichero anterior.
 - **La Beta ya no puede estropear la app normal.** Se instala en su propia carpeta. Antes compartían
   carpeta y, al actualizarse, la Beta borraba la app normal.
 - **Exportar y copia de seguridad.** En Ajustes puedes exportar tus lotes y ventas a CSV, guardar

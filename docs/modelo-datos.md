@@ -7,9 +7,10 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 1` |
+| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 2` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
+| `positions.json.v1-…` | Carpeta de datos | El fichero en formato 1, guardado tal cual antes de convertirlo al 2 | `schemaVersion: 1` |
 | `prices-cache.json` | Carpeta de datos | Última cotización conocida de cada ticker | Sin versión |
 | `settings.json` | Carpeta de datos | Ajustes de la app | `schemaVersion: 1` |
 | `config.json` | `%APPDATA%\Trade Logger` (o `Trade Logger Beta`) | Solo la ruta de la carpeta de datos | Sin versión |
@@ -21,10 +22,11 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 1
+├── schemaVersion: 2
 ├── positions: Position[]
 │   ├── lots: Lot[]          (cada compra)
-│   └── sales: Sale[]        (cada venta; apunta a sus lotes por id)
+│   └── sales: Sale[]        (cada venta)
+│       └── parts: SalePart[] (qué acciones salen de qué lote, por id)
 └── history: HistoryEntry[]  (apunta a su posición por id)
 ```
 
@@ -47,14 +49,15 @@ PositionsFile
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `date` | `AAAA-MM-DD` | Fecha de compra |
-| `quantity` | entero > 0 | Acciones |
+| `quantity` | número > 0, hasta 6 decimales | Acciones compradas |
 | `price` | número > 0 | Precio por acción |
 | `fee` | número ≥ 0 | Comisión de compra |
 | `expectedSellFee` | número ≥ 0 | Comisión de venta prevista, para estimar el resultado |
 | `eurRate` | número o `null` | Tipo BCE del día: 1 EUR = `eurRate` unidades de la divisa (1 si es EUR) |
-| `saleId` | texto, opcional | Si está vendido, la venta que lo cerró |
 
-Un lote está **abierto** si no tiene `saleId`.
+Lo que queda abierto de un lote no se guarda: es `quantity` menos lo que suman las partes de todas
+las ventas que apuntan a él. Un lote está **abierto** si le queda algo, y **tocado** si alguna venta
+saca acciones de él.
 
 ### Sale
 
@@ -65,7 +68,15 @@ Un lote está **abierto** si no tiene `saleId`.
 | `price` | número > 0 | Precio por acción |
 | `fee` | número ≥ 0 | Comisión real de toda la orden |
 | `eurRate` | número o `null` | Tipo BCE del día de la venta |
-| `lotIds` | texto[] | Lotes vendidos, del más antiguo al más nuevo |
+| `quantity` | número > 0, hasta 6 decimales | Acciones vendidas (suma de sus partes) |
+| `parts` | `SalePart[]` | De qué lotes salen, del más antiguo al más nuevo |
+
+### SalePart
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `lotId` | texto | Lote del que salen las acciones |
+| `quantity` | número > 0, hasta 6 decimales | Acciones de ese lote en esta venta |
 
 ### HistoryEntry
 
@@ -81,8 +92,22 @@ Un lote está **abierto** si no tiene `saleId`.
 ### Reglas que mantiene el proceso principal
 
 - Orden FIFO: los lotes se ordenan por `date` y, a igual fecha, por orden de inserción.
-- Una venta cierra los N lotes abiertos más antiguos y les pone su `saleId`.
-- Solo se editan o borran lotes abiertos. Deshacer una venta quita la última y libera sus lotes.
+- Una venta de N acciones las toma de los lotes abiertos más antiguos: vacía los que hagan falta y
+  deja el último a medias si sobra. Cada trozo es una `SalePart`.
+- Las cantidades se redondean a 6 decimales tras cada suma o resta.
+- Solo se editan o borran lotes no tocados. Deshacer una venta quita la última, y sus acciones
+  vuelven a estar abiertas en sus lotes.
+
+### Versiones de `positions.json`
+
+| Versión | Desde | Cambio |
+| --- | --- | --- |
+| 1 | 0.1.0 | Solo acciones enteras. El lote vendido llevaba `saleId` y la venta `lotIds` (lotes completos). |
+| 2 | 0.1.25 | Fracciones de acción y ventas por número de acciones con `quantity` y `parts`. |
+
+Al abrir un fichero en formato 1, la app lo copia tal cual a `positions.json.v1-<fecha y hora>`, lo
+convierte (cada lote de `lotIds` pasa a ser una parte con todas sus acciones; se quita `saleId`) y lo
+guarda en formato 2. Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.
 
 ## `prices-cache.json`
@@ -124,7 +149,7 @@ Fichero que crea el usuario desde Ajustes y guarda donde quiera.
 | `settings` | `AppSettings` | El contenido de `settings.json` |
 
 No incluye la clave de Claude ni la caché de precios. Al restaurar se valida la forma completa de
-`positions` y, antes de sustituirlo, el `positions.json` actual se copia a
+`positions` (en formato 1 o 2; el 1 se convierte al 2) y, antes de sustituirlo, el `positions.json` actual se copia a
 `positions.json.antes-de-restaurar-<fecha y hora>`.
 
 ## `config.json`

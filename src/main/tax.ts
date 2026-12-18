@@ -13,6 +13,10 @@ const eur = (n: number | null): string =>
 const num = (n: number | null, digits = 2): string =>
   n === null ? '' : n.toLocaleString('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: Math.max(digits, 6), useGrouping: false })
 const dmy = (iso: string): string => iso.split('-').reverse().join('/')
+const qty = (n: number): string => n.toLocaleString('es-ES', { maximumFractionDigits: 6, useGrouping: false })
+// «12/03/2026 × 0,5 de 2» si se vende solo parte del lote; «12/03/2026 × 2» si se vende entero.
+const part = (l: { date: string; quantity: number; lotQuantity: number }): string =>
+  `${dmy(l.date)} × ${qty(l.quantity)}${l.quantity !== l.lotQuantity ? ` de ${qty(l.lotQuantity)}` : ''}`
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 
@@ -25,8 +29,8 @@ function toCsv(r: TaxReport): string {
   ]]
   for (const s of r.sales) {
     rows.push([
-      dmy(s.date), s.ticker, s.name, s.currency, String(s.shares), num(s.price), num(s.fee), num(s.eurRate, 4),
-      s.lots.map((l) => `${dmy(l.date)} × ${l.quantity}`).join(', '),
+      dmy(s.date), s.ticker, s.name, s.currency, qty(s.shares), num(s.price), num(s.fee), num(s.eurRate, 4),
+      s.lots.map(part).join(', '),
       num(s.transmissionEur), num(s.acquisitionEur), num(s.resultEur), s.warnings.join(' ')
     ])
   }
@@ -44,8 +48,8 @@ function toHtml(r: TaxReport): string {
     <tr>
       <td>${dmy(s.date)}</td>
       <td><b>${esc(s.ticker)}</b><br><span class="m">${esc(s.name)}</span></td>
-      <td class="n">${s.shares}</td>
-      <td>${s.lots.map((l) => `${dmy(l.date)} × ${l.quantity}`).join('<br>')}</td>
+      <td class="n">${qty(s.shares)}</td>
+      <td>${s.lots.map(part).join('<br>')}</td>
       <td class="n">${eur(s.transmissionEur)}</td>
       <td class="n">${eur(s.acquisitionEur)}</td>
       <td class="n ${s.resultEur !== null && s.resultEur < 0 ? 'neg' : 'pos'}">${eur(s.resultEur)}</td>

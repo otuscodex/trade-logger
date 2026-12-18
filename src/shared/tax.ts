@@ -4,21 +4,23 @@
 // Criterio:
 // - Valor de transmisión = acciones × precio de venta − comisión de venta, en euros al tipo BCE
 //   del día de la venta.
-// - Valor de adquisición = Σ (acciones × precio de compra + comisión de compra) de cada lote
-//   vendido, cada uno en euros al tipo BCE de su propia fecha de compra.
+// - Valor de adquisición = Σ (acciones × precio de compra + parte de la comisión de compra) de cada
+//   trozo de lote vendido (FIFO), cada uno en euros al tipo BCE de su propia fecha de compra. Si
+//   solo se vende parte de un lote, su comisión de compra se reparte en proporción a las acciones.
 // - Resultado = transmisión − adquisición.
 // - Tipo BCE: 1 EUR = eurRate unidades de la divisa, así que euros = importe / eurRate.
 // - Regla de los dos meses (art. 33.5.f LIRPF): si hay pérdida y se compraron acciones del mismo
-//   valor en los dos meses anteriores o posteriores a la venta (sin contar los lotes vendidos), se
+//   valor en los dos meses anteriores o posteriores a la venta (sin contar los lotes de la venta), se
 //   avisa de que la pérdida podría no ser computable todavía. Solo avisa; no ajusta importes.
 
-import { lotsInFifoOrder, type Lot, type Position, type Sale } from './positions'
+import { type Position, type Sale } from './positions'
 
 export interface TaxLotLine {
   date: string
-  quantity: number
+  quantity: number // acciones de este lote que salen en la venta
+  lotQuantity: number // acciones que se compraron en el lote
   price: number
-  fee: number
+  fee: number // parte de la comisión de compra que corresponde a esas acciones
   eurRate: number | null
   acquisitionEur: number | null
 }
@@ -69,14 +71,16 @@ function addMonths(iso: string, months: number): string {
 }
 
 function saleLine(position: Position, sale: Sale): TaxSaleLine {
-  const sold = lotsInFifoOrder(position).filter((l) => sale.lotIds.includes(l.id))
-  const shares = sold.reduce((s, l) => s + l.quantity, 0)
+  const shares = sale.quantity
   const warnings: string[] = []
 
-  const lots: TaxLotLine[] = sold.map((l: Lot) => {
-    const acq = toEur(l.quantity * l.price + l.fee, position.currency, l.eurRate)
+  const lots: TaxLotLine[] = sale.parts.flatMap((part) => {
+    const l = position.lots.find((x) => x.id === part.lotId)
+    if (!l) return []
+    const fee = l.fee * (part.quantity / l.quantity)
+    const acq = toEur(part.quantity * l.price + fee, position.currency, l.eurRate)
     if (acq === null) warnings.push(`Falta el tipo BCE del lote comprado el ${l.date}.`)
-    return { date: l.date, quantity: l.quantity, price: l.price, fee: l.fee, eurRate: l.eurRate, acquisitionEur: acq === null ? null : round2(acq) }
+    return [{ date: l.date, quantity: part.quantity, lotQuantity: l.quantity, price: l.price, fee, eurRate: l.eurRate, acquisitionEur: acq === null ? null : round2(acq) }]
   })
 
   const trans = toEur(shares * sale.price - sale.fee, position.currency, sale.eurRate)
@@ -91,7 +95,8 @@ function saleLine(position: Position, sale: Sale): TaxSaleLine {
   if (result !== null && result < 0) {
     const from = addMonths(sale.date, -2)
     const to = addMonths(sale.date, 2)
-    const repurchase = position.lots.some((l) => !sale.lotIds.includes(l.id) && l.date >= from && l.date <= to)
+    const inSale = new Set(sale.parts.map((part) => part.lotId))
+    const repurchase = position.lots.some((l) => !inSale.has(l.id) && l.date >= from && l.date <= to)
     if (repurchase) {
       warnings.push('Pérdida con compras del mismo valor en los dos meses anteriores o posteriores: podría no ser computable todavía (art. 33.5.f LIRPF).')
     }

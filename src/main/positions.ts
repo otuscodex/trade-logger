@@ -4,9 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { getPaths } from './workspace'
 import {
+  isTouched,
+  isValidQuantity,
   lastSale,
-
-  openLots,
+  migratePositionsV1,
+  planSale,
+  POSITIONS_SCHEMA_VERSION,
+  roundQuantity,
   saleResult,
   type BuyInput,
   type HistoryKind,
@@ -14,6 +18,8 @@ import {
   type LotPatch,
   type Position,
   type PositionsFile,
+  type PositionsFileV1,
+  type Sale,
   type SellInput
 } from '../shared/positions'
 
@@ -30,9 +36,18 @@ function dataFile(): string {
 
 function load(): PositionsFile {
   const file = dataFile()
-  if (!existsSync(file)) return { schemaVersion: 1, positions: [], history: [] }
-  const parsed = JSON.parse(readFileSync(file, 'utf8')) as PositionsFile
-  if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.positions)) {
+  if (!existsSync(file)) return { schemaVersion: POSITIONS_SCHEMA_VERSION, positions: [], history: [] }
+  const raw = JSON.parse(readFileSync(file, 'utf8')) as { schemaVersion?: unknown }
+  if (raw.schemaVersion === 1) {
+    // Formato antiguo: se guarda tal cual al lado y se convierte una sola vez.
+    if (!isPositionsFileV1(raw)) throw new UserError('El fichero de posiciones está dañado.')
+    copyFileSync(file, `${file}.v1-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+    const migrated = migratePositionsV1(raw)
+    save(migrated)
+    return migrated
+  }
+  const parsed = raw as PositionsFile
+  if (parsed.schemaVersion !== POSITIONS_SCHEMA_VERSION || !Array.isArray(parsed.positions)) {
     throw new UserError('El fichero de posiciones tiene un formato que esta versión no entiende.')
   }
   parsed.history ??= []
@@ -69,10 +84,11 @@ function text(value: unknown, field: string, max = 80): string {
   return v
 }
 
-function wholeShares(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
-    throw new UserError('La cantidad debe ser un número entero de acciones mayor que cero.')
+function shares(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new UserError('La cantidad de acciones debe ser mayor que cero.')
   }
+  if (!isValidQuantity(value)) throw new UserError('La cantidad de acciones admite como máximo 6 decimales.')
   return value
 }
 
@@ -121,9 +137,9 @@ function findPosition(data: PositionsFile, id: unknown): Position {
   return p
 }
 
-// FIFO: un lote abierto no puede tener fecha anterior a un lote ya vendido.
+// FIFO: un lote nuevo o corregido no puede tener fecha anterior a un lote del que ya se ha vendido algo.
 function lastSoldLotDate(position: Position): string | null {
-  const sold = position.lots.filter((l) => l.saleId).map((l) => l.date).sort()
+  const sold = position.lots.filter((l) => isTouched(position, l.id)).map((l) => l.date).sort()
   return sold.length ? sold[sold.length - 1] : null
 }
 
@@ -131,12 +147,14 @@ function assertFifoDate(position: Position, d: string): void {
   const limit = lastSoldLotDate(position)
   if (limit && d < limit) {
     throw new UserError(
-      `Ya hay lotes vendidos comprados el ${fmt(limit)}. Por FIFO, un lote abierto no puede ser anterior.`
+      `Ya se han vendido acciones de un lote comprado el ${fmt(limit)}. Por FIFO, un lote abierto no puede ser anterior.`
     )
   }
 }
 
 const fmt = (iso: string): string => iso.split('-').reverse().join('/')
+const qty = (n: number): string => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 6 }).format(n)
+const sharesText = (n: number): string => `${qty(n)} ${n === 1 ? 'acción' : 'acciones'}`
 const money = (n: number, c: string): string =>
   new Intl.NumberFormat('es-ES', { style: 'currency', currency: c, maximumFractionDigits: 4 }).format(n)
 
@@ -157,7 +175,7 @@ function buy(input: BuyInput): PositionsFile {
   const lot: Lot = {
     id: randomUUID(),
     date: date(input.date),
-    quantity: wholeShares(input.quantity),
+    quantity: shares(input.quantity),
     price: positiveNumber(input.price, 'El precio'),
     fee: fee(input.fee, 'La comisión de compra'),
     expectedSellFee: fee(input.expectedSellFee, 'La comisión de venta prevista'),
@@ -180,7 +198,7 @@ function buy(input: BuyInput): PositionsFile {
   }
   position.lots.push(lot)
   log(data, position, 'buy',
-    `Compra de ${lot.quantity} acciones a ${money(lot.price, cur)} el ${fmt(lot.date)} (comisión ${money(lot.fee, cur)}).`)
+    `Compra de ${sharesText(lot.quantity)} a ${money(lot.price, cur)} el ${fmt(lot.date)} (comisión ${money(lot.fee, cur)}).`)
   save(data)
   return data
 }
@@ -188,31 +206,34 @@ function buy(input: BuyInput): PositionsFile {
 function sell(input: SellInput): PositionsFile {
   const data = load()
   const position = findPosition(data, input.positionId)
-  const count = input.lots
-  const open = openLots(position)
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
-    throw new UserError('Indica cuántos lotes vendes.')
+  const quantity = shares(input.quantity)
+  const parts = planSale(position, quantity) // FIFO: siempre de los lotes más antiguos
+  if (!parts) {
+    const open = roundQuantity(position.lots.reduce((t, l) => t + l.quantity, 0) - position.sales.reduce((t, s) => t + s.quantity, 0))
+    throw new UserError(`Solo tienes ${sharesText(open)} abiertas.`)
   }
-  if (count > open.length) throw new UserError(`Solo tienes ${open.length} lotes abiertos.`)
-  const toSell = open.slice(0, count) // FIFO: siempre los más antiguos
   const d = date(input.date)
-  const newest = toSell[toSell.length - 1].date
+  const newest = parts
+    .map((part) => position.lots.find((l) => l.id === part.lotId)!.date)
+    .sort()
+    .pop()!
   if (d < newest) throw new UserError(`La venta no puede ser anterior a la compra del ${fmt(newest)}.`)
   const prev = lastSale(position)
   if (prev && d < prev.date) throw new UserError(`La venta no puede ser anterior a la última venta (${fmt(prev.date)}).`)
-  const sale = {
+  const sale: Sale = {
     id: randomUUID(),
     date: d,
     price: positiveNumber(input.price, 'El precio'),
     fee: fee(input.fee, 'La comisión de venta'),
     eurRate: eurRate(input.eurRate, position.currency),
-    lotIds: toSell.map((l) => l.id)
+    quantity,
+    parts
   }
-  for (const l of toSell) l.saleId = sale.id
   position.sales.push(sale)
   const r = saleResult(position, sale)
+  const from = parts.length === 1 ? '1 lote' : `${parts.length} lotes`
   log(data, position, 'sell',
-    `Venta de ${count} ${count === 1 ? 'lote' : 'lotes'} (${r.shares} acciones) a ${money(sale.price, position.currency)} ` +
+    `Venta de ${sharesText(quantity)} (de ${from}) a ${money(sale.price, position.currency)} ` +
       `el ${fmt(d)} (comisión ${money(sale.fee, position.currency)}). Resultado: ${money(r.result, position.currency)}.`)
   save(data)
   return data
@@ -224,9 +245,8 @@ function undoLastSale(positionId: string): PositionsFile {
   const position = findPosition(data, positionId)
   const sale = lastSale(position)
   if (!sale) throw new UserError('Esta posición no tiene ventas.')
-  for (const l of position.lots) if (l.saleId === sale.id) delete l.saleId
   position.sales = position.sales.filter((s) => s.id !== sale.id)
-  log(data, position, 'undo-sale', `Se deshizo la venta del ${fmt(sale.date)} de ${sale.lotIds.length} lotes.`)
+  log(data, position, 'undo-sale', `Se deshizo la venta del ${fmt(sale.date)} de ${sharesText(sale.quantity)}.`)
   save(data)
   return data
 }
@@ -236,7 +256,9 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
   const position = findPosition(data, positionId)
   const lot = position.lots.find((l) => l.id === lotId)
   if (!lot) throw new UserError('No encuentro ese lote.')
-  if (lot.saleId) throw new UserError('Este lote ya está vendido. Deshaz antes la venta para corregirlo.')
+  if (isTouched(position, lot.id)) {
+    throw new UserError('Ya se han vendido acciones de este lote. Deshaz antes la venta para corregirlo.')
+  }
   const changes: string[] = []
   if (patch.date !== undefined && patch.date !== lot.date) {
     const d = date(patch.date)
@@ -245,8 +267,8 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
     lot.date = d
   }
   if (patch.quantity !== undefined && patch.quantity !== lot.quantity) {
-    const q = wholeShares(patch.quantity)
-    changes.push(`cantidad ${lot.quantity} → ${q}`)
+    const q = shares(patch.quantity)
+    changes.push(`cantidad ${qty(lot.quantity)} → ${qty(q)}`)
     lot.quantity = q
   }
   if (patch.price !== undefined && patch.price !== lot.price) {
@@ -280,10 +302,10 @@ function deleteLot(positionId: string, lotId: string): PositionsFile {
   const position = findPosition(data, positionId)
   const lot = position.lots.find((l) => l.id === lotId)
   if (!lot) throw new UserError('No encuentro ese lote.')
-  if (lot.saleId) throw new UserError('Este lote ya está vendido. Deshaz antes la venta.')
+  if (isTouched(position, lot.id)) throw new UserError('Ya se han vendido acciones de este lote. Deshaz antes la venta.')
   position.lots = position.lots.filter((l) => l.id !== lotId)
   log(data, position, 'delete-lot',
-    `Se borró el lote del ${fmt(lot.date)} de ${lot.quantity} acciones a ${money(lot.price, position.currency)}.`)
+    `Se borró el lote del ${fmt(lot.date)} de ${sharesText(lot.quantity)} a ${money(lot.price, position.currency)}.`)
   if (position.lots.length === 0) data.positions = data.positions.filter((p) => p.id !== position.id)
   save(data)
   return data
@@ -305,21 +327,42 @@ export function listPositions(): PositionsResult {
   return run(load)
 }
 
-// Comprueba que un objeto tiene la forma de positions.json (para restaurar copias).
-export function isPositionsFile(x: unknown): x is PositionsFile {
-  const f = x as PositionsFile
-  const str = (v: unknown): boolean => typeof v === 'string'
-  const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v)
-  const rate = (v: unknown): boolean => v === null || num(v)
+// Comprobación de forma de positions.json (para leerlo y para restaurar copias).
+const str = (v: unknown): boolean => typeof v === 'string'
+const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v)
+const rate = (v: unknown): boolean => v === null || num(v)
+
+function baseShape(f: { positions?: unknown; history?: unknown }, lotOk: (l: any) => boolean, saleOk: (s: any) => boolean): boolean {
   return (
-    !!f && f.schemaVersion === 1 && Array.isArray(f.positions) && Array.isArray(f.history) &&
-    f.positions.every((p) =>
+    Array.isArray(f.positions) && Array.isArray(f.history) &&
+    (f.positions as any[]).every((p) =>
       !!p && str(p.id) && str(p.ticker) && str(p.currency) && Array.isArray(p.lots) && Array.isArray(p.sales) &&
-      p.lots.every((l) => !!l && str(l.id) && str(l.date) && Number.isInteger(l.quantity) && num(l.price) && num(l.fee) && num(l.expectedSellFee) && rate(l.eurRate)) &&
-      p.sales.every((s) => !!s && str(s.id) && str(s.date) && num(s.price) && num(s.fee) && rate(s.eurRate) && Array.isArray(s.lotIds))
+      p.lots.every((l: any) => !!l && str(l.id) && str(l.date) && num(l.quantity) && l.quantity > 0 && num(l.price) && num(l.fee) && num(l.expectedSellFee) && rate(l.eurRate) && lotOk(l)) &&
+      p.sales.every((s: any) => !!s && str(s.id) && str(s.date) && num(s.price) && num(s.fee) && rate(s.eurRate) && saleOk(s))
     ) &&
-    f.history.every((h) => !!h && str(h.id) && str(h.at) && str(h.kind) && str(h.summary))
+    (f.history as any[]).every((h) => !!h && str(h.id) && str(h.at) && str(h.kind) && str(h.summary))
   )
+}
+
+function isPositionsFileV1(x: unknown): x is PositionsFileV1 {
+  const f = x as PositionsFileV1
+  return !!f && f.schemaVersion === 1 &&
+    baseShape(f, (l) => Number.isInteger(l.quantity), (s) => Array.isArray(s.lotIds) && s.lotIds.every(str))
+}
+
+function isPositionsFile(x: unknown): x is PositionsFile {
+  const f = x as PositionsFile
+  return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
+    baseShape(f, () => true, (s) =>
+      num(s.quantity) && s.quantity > 0 && Array.isArray(s.parts) &&
+      s.parts.every((part: any) => !!part && str(part.lotId) && num(part.quantity) && part.quantity > 0))
+}
+
+// Valida una copia (formato actual o antiguo) y la devuelve en el formato actual, o null si no vale.
+export function parsePositionsFile(x: unknown): PositionsFile | null {
+  if (isPositionsFile(x)) return x
+  if (isPositionsFileV1(x)) return migratePositionsV1(x)
+  return null
 }
 
 // Sustituye positions.json por el de una copia, guardando antes el actual al lado.

@@ -329,3 +329,38 @@ carpeta de `%APPDATA%` y en la carpeta que elige el usuario.
 
 **Recuperación.** Primero desinstalar la Beta, luego reinstalar la versión normal (sus datos siguen
 ahí) y después instalar la Beta nueva.
+
+## 2026-12-18 · Fracciones de acción y ventas por acciones (0.1.25)
+
+**Qué.** Las cantidades admiten decimales (hasta 6) y las ventas se hacen por número de acciones, no
+por lotes. Una venta toma las acciones de los lotes más antiguos (FIFO): puede vaciar varios y dejar
+el último a medias.
+
+**Por qué.** El propietario necesita registrar fracciones de acción, y con fracciones una venta ya no
+coincide con lotes completos: por ejemplo, 1,5 acciones de dos lotes de 1.
+
+**Decisiones.**
+- Venta por acciones también con cantidades enteras, para que no haya dos formas de vender.
+- 6 decimales: lo habitual en brókers con fracciones. Redondeo a 6 decimales en cada suma o resta.
+- Comisiones en proporción a las acciones. La parte vendida de un lote se lleva su parte de comisión
+  de compra en el valor de adquisición, que es el criterio de Hacienda en ventas parciales. La comisión
+  de venta prevista de lo abierto también se reparte, y es la propuesta de comisión al vender.
+- Un lote del que se ha vendido algo no se corrige ni se borra: hay que deshacer antes la venta.
+
+**Cómo.**
+- `positions.json` pasa a `schemaVersion: 2`: el lote pierde `saleId` y la venta cambia `lotIds` por
+  `quantity` y `parts` (`{ lotId, quantity }`). Lo que queda de cada lote se calcula, no se guarda.
+- Primera migración de datos: al abrir un fichero en formato 1 se copia a `positions.json.v1-<fecha>`
+  y se convierte. Las copias de seguridad en formato 1 se convierten al restaurarlas.
+- `planSale` reparte la venta, y la usan el proceso principal y el formulario para la vista previa.
+  `openLots` devuelve lo que queda de cada lote con sus comisiones en proporción.
+- Formulario de venta: cantidad con botón «Todas» y vista previa de qué sale de cada lote. La tabla de
+  lotes muestra lo que queda de los lotes a medias. El informe fiscal y su CSV/PDF muestran
+  «fecha × acciones de total» por parte. El CSV de operaciones añade «Vendidas», «Quedan» y «Lotes de
+  la venta».
+- Intérprete: `propose_sell` pasa de `lots` a `shares`. Al contexto que se envía a Anthropic se
+  añaden las acciones compradas y las que quedan de cada lote, y si se puede corregir. No sale ningún
+  dato nuevo del equipo.
+- Probado con datos inventados: el reparto FIFO, las comisiones en proporción, el informe fiscal y la
+  migración con cálculos a mano; el proceso principal (compra con decimales, venta entre dos lotes,
+  límites, deshacer, migración del fichero) con un `electron` simulado.

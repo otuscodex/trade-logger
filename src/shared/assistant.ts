@@ -10,7 +10,7 @@ export type Proposal =
       fee: number | null
       expectedSellFee: number | null
     }
-  | { kind: 'sell'; positionId: string; lots: number | null; price: number | null; date: string | null; fee: number | null }
+  | { kind: 'sell'; positionId: string; quantity: number | null; price: number | null; date: string | null; fee: number | null }
   | {
       kind: 'edit-lot'
       positionId: string

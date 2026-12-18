@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.24
+**Versión descrita:** 0.1.25
 
 ## Qué es
 
@@ -15,20 +15,30 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
 | --- | --- |
 | Valor | Lo que cotiza, identificado por ticker de Yahoo Finance (por ejemplo `SAN.MC`, `ASML.AS`, `AAPL`). |
 | Posición | Todo lo que se tiene de un valor. Una por ticker, en la divisa de su cotización. |
-| Lote | Cada compra: fecha, acciones enteras, precio, comisión de compra, comisión de venta prevista y tipo BCE. |
-| Venta | Vende N lotes completos, los más antiguos primero (FIFO). Guarda fecha, precio, comisión real y tipo BCE. |
+| Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
+| Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
 | Historial | Registro de cada compra, venta, corrección, borrado y venta deshecha. |
 
 ## Reglas de negocio
 
-- Solo acciones enteras. Un lote nunca se parte.
-- Venta siempre FIFO, por número de lotes. Su fecha no puede ser anterior al lote más reciente que
-  vende ni a la venta anterior.
-- Una compra no puede tener fecha anterior a un lote ya vendido de la misma posición.
-- Solo se pueden corregir o borrar lotes abiertos. Se puede deshacer la última venta.
+- Cantidades con hasta 6 decimales (fracciones de acción). Se redondean a 6 decimales tras cada
+  suma o resta para evitar errores de coma flotante.
+- Venta siempre FIFO, por número de acciones: se toman del lote abierto más antiguo y, si no
+  llegan, del siguiente, y así sucesivamente. Ejemplo: con dos lotes de 1 acción, vender 1,5 vacía
+  el primero y deja 0,5 en el segundo. No se puede vender más de lo que queda abierto.
+- La fecha de una venta no puede ser anterior al lote más reciente del que saca acciones ni a la
+  venta anterior.
+- Una compra no puede tener fecha anterior a un lote del que ya se ha vendido algo.
+- Solo se pueden corregir o borrar lotes de los que no se ha vendido nada. Se puede deshacer la
+  última venta, que devuelve sus acciones a los lotes de donde salieron.
+- Las comisiones de un lote vendido en parte se reparten en proporción a las acciones: la parte
+  vendida se lleva su parte de comisión de compra, y lo que queda abierto conserva el resto de la
+  comisión de compra y de la de venta prevista.
 - Fechas nunca futuras; comisiones ≥ 0.
-- Resultado de una venta = ingresos − comisión de venta − coste de los lotes con sus comisiones de compra.
-- Resultado latente de un lote = valor actual − comisión de venta prevista − coste con comisión de compra.
+- Resultado de una venta = ingresos − comisión de venta − coste de las acciones vendidas, cada parte con
+  su proporción de comisión de compra.
+- Resultado latente de un lote = valor actual de lo que queda − su comisión de venta prevista − su coste
+  con comisión de compra (todo en proporción a lo que queda).
 - Tipo BCE: 1 si la divisa es EUR; si no, el de referencia del BCE del día (o el último anterior).
   Puede quedar vacío y se puede editar.
 
@@ -71,11 +81,12 @@ divisa del histórico no coincide con la de la posición, no se dibuja.
 
 Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 - Valor de transmisión = acciones × precio de venta − comisión de venta, en euros al tipo BCE de la venta.
-- Valor de adquisición = Σ (acciones × precio + comisión de compra) de cada lote vendido, cada uno al
-  tipo BCE de su fecha de compra. Euros = importe / tipo BCE.
+- Valor de adquisición = Σ (acciones × precio + parte proporcional de la comisión de compra) de cada
+  parte de lote vendida, cada una al tipo BCE de su fecha de compra. Euros = importe / tipo BCE. Si
+  un lote se vende en varias ventas, cada una se lleva su parte de la comisión de compra.
 - Resultado = transmisión − adquisición, redondeado a céntimos por venta.
 - Aviso por la regla de los dos meses (art. 33.5.f LIRPF): pérdida con compras del mismo valor en
-  los dos meses anteriores o posteriores a la venta, sin contar los lotes vendidos. Solo avisa.
+  los dos meses anteriores o posteriores a la venta, sin contar los lotes de los que sale la venta. Solo avisa.
 - Una venta sin tipo BCE (suyo o de algún lote) se muestra pero no suma en los totales.
 - Exportación desde el proceso principal, que recalcula a partir de `positions.json`: CSV para Excel
   en español (`;`, coma decimal, BOM UTF-8) y PDF A4 apaisado (`printToPDF` de una ventana oculta
@@ -110,8 +121,11 @@ modo oscuro.
   `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
-- Envía a Anthropic la frase, la fecha de hoy, las posiciones abiertas con sus lotes y las 5 últimas
-  entradas del historial.
+- Envía a Anthropic la frase, la fecha de hoy, las posiciones abiertas con sus lotes (acciones
+  compradas y que quedan, precio, comisiones y si se pueden corregir) y las 5 últimas entradas del
+  historial.
+- `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
+  («vende dos lotes», «vende todo»), el modelo suma lo que queda en esos lotes.
 
 ## Datos
 
