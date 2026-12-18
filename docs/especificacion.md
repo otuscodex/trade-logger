@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.23
+**Versión descrita:** 0.1.24
 
 ## Qué es
 
@@ -156,6 +156,9 @@ se abren en el navegador del sistema.
 | Para qué | Uso real | Probar cambios antes de publicarlos |
 | appId | `com.otuscodex.tradelogger` | `com.otuscodex.tradelogger.beta` |
 | Instalador | `TradeLogger-Setup-X.Y.Z.exe` | `TradeLoggerBeta-Setup-X.Y.Z-beta.N.exe` |
+| `name` del paquete | `trade-logger` | `trade-logger-beta` |
+| Carpeta del programa | `%LOCALAPPDATA%\Programs\trade-logger` | `%LOCALAPPDATA%\Programs\trade-logger-beta` |
+| Caché del actualizador | `%LOCALAPPDATA%\trade-logger-updater` | `%LOCALAPPDATA%\trade-logger-beta-updater` |
 | Datos | `%APPDATA%\Trade Logger`, carpeta sugerida `Trade Logger Data` | `%APPDATA%\Trade Logger Beta`, carpeta sugerida `Trade Logger Beta Data` |
 | Clave de Claude | Servicio `Trade Logger` | Servicio `Trade Logger Beta` |
 | Icono | Azul | Naranja, con insignia «Beta» en la cabecera |
@@ -165,6 +168,10 @@ se abren en el navegador del sistema.
   La Beta usa `electron-builder.beta.cjs` y el proveedor genérico de electron-updater apuntando a
   `releases/download/beta`, con canal `beta` y `allowDowngrade`: instala siempre la última beta.
 - La app normal nunca ve la Beta, porque solo consulta la última release estable.
+- Las dos ediciones no comparten nada en el equipo: ni carpeta del programa, ni caché del
+  actualizador, ni datos, ni clave. La carpeta del programa y la caché salen del `name` del paquete,
+  así que la Beta lo cambia en `extraMetadata`. `build/beta-installer.nsh` mueve a su carpeta propia
+  las Betas instaladas antes de la 0.1.24 en la carpeta compartida.
 
 ## Publicación
 

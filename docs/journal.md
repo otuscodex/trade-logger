@@ -300,3 +300,32 @@ Excel y de no perderlos al cambiar de equipo o tras un error.
 - `.gitignore` ignora los nombres de fichero que genera la app (copias, CSV e informes fiscales).
 - Ningún dato sale del equipo. La restauración real no se pudo probar aquí (sin Electron); se probó
   la interfaz con datos inventados.
+
+## 2026-12-18 · La Beta borraba la app normal (0.1.24)
+
+**Qué pasó.** El propietario no podía abrir la app normal: Windows ofrecía borrar el acceso directo
+y la app seguía en «Aplicaciones instaladas».
+
+**Causa.** En instalaciones por usuario, electron-builder (NSIS) toma la carpeta del programa del
+`name` de package.json, no del `productName`. Las dos ediciones tenían `name: trade-logger` y se
+instalaban en `%LOCALAPPDATA%\Programs\trade-logger`. La Beta sobrescribía los ficheros comunes
+(`resources\app.asar`, DLL de Electron) y, en cada actualización, su instalador desinstalaba la
+versión anterior con `RMDir /r` de esa carpeta, que borraba también `Trade Logger.exe` y su
+desinstalador. La caché del actualizador (`%LOCALAPPDATA%\trade-logger-updater`) también era
+común por el mismo motivo. Los datos no se vieron afectados: cada edición los guarda en su propia
+carpeta de `%APPDATA%` y en la carpeta que elige el usuario.
+
+**Arreglo.**
+- `electron-builder.beta.cjs`: `extraMetadata.name = 'trade-logger-beta'`, así que la carpeta es
+  `Programs\trade-logger-beta` y la caché `trade-logger-beta-updater`. El appId no cambia, para que
+  las Betas instaladas se sigan actualizando.
+- `build/beta-installer.nsh` (macro `preInit`): si la clave de registro de la Beta apunta a la
+  carpeta compartida, la reescribe a la nueva antes de que el instalador la lea. Así la
+  desinstalación de la Beta antigua se ejecuta sobre la carpeta nueva, vacía, y no toca la normal.
+  Quedan ficheros sueltos de la Beta antigua en la carpeta compartida, que se limpian en la
+  próxima actualización de la app normal.
+- Se comprobó en Linux que `makensis` compila el script con `APP_FILENAME=trade-logger-beta`, y
+  en Windows con el workflow de la Beta.
+
+**Recuperación.** Primero desinstalar la Beta, luego reinstalar la versión normal (sus datos siguen
+ahí) y después instalar la Beta nueva.

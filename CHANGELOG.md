@@ -9,6 +9,8 @@ Ya disponible en Trade Logger Beta.
 - **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
+- **La Beta ya no puede estropear la app normal.** Se instala en su propia carpeta. Antes compartían
+  carpeta y, al actualizarse, la Beta borraba la app normal.
 - **Exportar y copia de seguridad.** En Ajustes puedes exportar tus lotes y ventas a CSV, guardar
   una copia completa de tus datos y restaurarla. Antes de restaurar se guardan tus datos actuales.
 - **Gráfico de evolución** en el detalle de cada posición: el precio desde tu primera compra, tu

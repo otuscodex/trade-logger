@@ -6,9 +6,12 @@ module.exports = {
   ...base,
   appId: 'com.otuscodex.tradelogger.beta',
   productName: 'Trade Logger Beta',
-  extraMetadata: { productName: 'Trade Logger Beta' },
+  // «name» decide la carpeta de instalación (%LOCALAPPDATA%\Programs\<name>) y la caché del
+  // actualizador. Tiene que ser distinto del de la app normal, o la Beta se instala encima de ella.
+  extraMetadata: { name: 'trade-logger-beta', productName: 'Trade Logger Beta' },
   win: { ...base.win, artifactName: 'TradeLoggerBeta-Setup-${version}.${ext}', icon: 'build/icon-beta.png' },
-  nsis: { ...base.nsis, shortcutName: 'Trade Logger Beta' },
+  // beta-installer.nsh mueve a su carpeta propia las Betas instaladas antes en la carpeta compartida.
+  nsis: { ...base.nsis, shortcutName: 'Trade Logger Beta', include: 'build/beta-installer.nsh' },
   // La Beta se actualiza desde una única release «beta» (prerelease) que se reemplaza en cada
   // compilación. La app normal no la ve: solo mira la última release estable.
   publish: [
