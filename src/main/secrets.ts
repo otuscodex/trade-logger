@@ -1,8 +1,9 @@
 import { Entry } from '@napi-rs/keyring'
+import { APP_NAME } from '../shared/edition'
 
 // La clave de la API de Claude se guarda en el Administrador de credenciales de Windows
 // (cifrada con el usuario de Windows). Nunca va a ficheros, logs ni a la interfaz.
-const SERVICE = 'Trade Logger'
+const SERVICE = APP_NAME
 const ACCOUNT = 'anthropic-api-key'
 
 const entry = (): Entry => new Entry(SERVICE, ACCOUNT)

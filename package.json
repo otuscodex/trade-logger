@@ -1,7 +1,7 @@
 {
   "name": "trade-logger",
   "productName": "Trade Logger",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Registrar tus operaciones de bolsa y ver tu cartera",
   "author": "otuscodex",
   "license": "MIT",
@@ -15,7 +15,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "dist": "electron-vite build && electron-builder --win --publish never"
+    "dist": "electron-vite build && electron-builder --win --publish never",
+    "dist:beta": "electron-vite build && electron-builder --win --publish never --config electron-builder.beta.cjs"
   },
   "dependencies": {
     "@napi-rs/keyring": "^2.1.3",

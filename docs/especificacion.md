@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.5
+**Versión descrita:** 0.1.6
 
 ## Qué es
 
@@ -79,13 +79,33 @@ Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y
 - `src/main`: ventana, actualización, carpeta de datos (`workspace.ts`), posiciones, precios y BCE,
   secretos (`secrets.ts`) e intérprete (`assistant.ts`).
 - `src/preload`: expone `window.trades`.
-- `src/shared`: tipos y cálculos comunes (FIFO, resultados).
+- `src/shared`: tipos y cálculos comunes (FIFO, resultados) y la edición (`edition.ts`).
 - `src/renderer`: interfaz React con CSS propio.
 - Dependencias de producción: `electron-updater` y `@napi-rs/keyring` (nativa). El resto se empaqueta
   en el bundle.
 
+## Ediciones
+
+| | Trade Logger | Trade Logger Beta |
+| --- | --- | --- |
+| Para qué | Uso real | Probar cambios antes de publicarlos |
+| appId | `com.otuscodex.tradelogger` | `com.otuscodex.tradelogger.beta` |
+| Instalador | `TradeLogger-Setup-X.Y.Z.exe` | `TradeLoggerBeta-Setup-X.Y.Z-beta.N.exe` |
+| Datos | `%APPDATA%\Trade Logger`, carpeta sugerida `Trade Logger Data` | `%APPDATA%\Trade Logger Beta`, carpeta sugerida `Trade Logger Beta Data` |
+| Clave de Claude | Servicio `Trade Logger` | Servicio `Trade Logger Beta` |
+| Icono | Azul | Naranja, con insignia «Beta» en la cabecera |
+| Se actualiza desde | Última release estable (`latest.yml`) | Release `beta`, prerelease que se reemplaza (`beta.yml`) |
+
+- La edición se fija al compilar con `TRADE_LOGGER_BETA=1` (constante `__BETA__`, `src/shared/edition.ts`).
+  La Beta usa `electron-builder.beta.cjs` y el proveedor genérico de electron-updater apuntando a
+  `releases/download/beta`, con canal `beta` y `allowDowngrade`: instala siempre la última beta.
+- La app normal nunca ve la Beta, porque solo consulta la última release estable.
+
 ## Publicación
 
-- Cada cambio en un PR hacia `main`; CI compila. Fusionar no publica.
-- `release.yml` (lanzado a mano) publica la versión de `package.json` en GitHub Releases.
+- Cada cambio en un PR hacia `main`; CI compila. Fusionar no publica la app normal.
+- `beta.yml` compila la Beta en cada cambio que llega a `main`, y a mano desde cualquier rama para
+  probar antes de fusionar. Versión `X.Y.Z-beta.<nº de ejecución>`.
+- `release.yml` (lanzado a mano, solo cuando el propietario lo pide) publica la versión de
+  `package.json` en GitHub Releases.
 - Las apps instaladas se actualizan solas.
