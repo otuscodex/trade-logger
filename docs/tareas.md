@@ -10,28 +10,22 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Modo desarrollo.** Un interruptor en Ajustes que muestra una pestaña «Dev» con el journal y la
-   especificación.
-
-   Para las dos: los `.md` del repo se incluyen al compilar y se muestran renderizados (títulos,
-   listas, negritas, tablas, enlaces) con el estilo de la app; solo los fragmentos de código se ven
-   como código. Cada versión enseña sus propios documentos y nada se escribe dos veces.
-2. **Modelo de datos documentado.** Un `docs/modelo-datos.md` con el modelo de datos actual
+1. **Modelo de datos documentado.** Un `docs/modelo-datos.md` con el modelo de datos actual
    (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`: campos, tipos y reglas) y
    un visor de ese documento en la pestaña «Dev», renderizado igual que el journal y la
    especificación.
-3. **Visor de datos crudos.** En la pestaña «Dev», los ficheros JSON que guarda la app
+2. **Visor de datos crudos.** En la pestaña «Dev», los ficheros JSON que guarda la app
    (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como un árbol navegable
    y fácil de leer: nodos plegables, número de elementos, fechas e importes legibles. Solo lectura.
    La clave de Claude nunca aparece, porque no está en esos ficheros sino en el Administrador de
    credenciales.
-4. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
+3. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
    Ajustes. Se recuerda entre sesiones (en `settings.json`). Las dos ediciones lo tienen.
-5. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+4. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-6. **Gráfico de evolución** de cada posición desde la compra.
-7. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+5. **Gráfico de evolución** de cada posición desde la compra.
+6. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 

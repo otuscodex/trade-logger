@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { KeyRound, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
+import { Code2, KeyRound, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
 import type { KeyStatus } from '../../shared/assistant'
-import { Alert, Badge, Button, Card, Field } from './components/ui'
+import type { AppSettings, SettingsPatch } from '../../shared/settings'
+import { Alert, Badge, Button, Card, Field, Switch } from './components/ui'
 
-export default function Settings() {
+export default function Settings({ settings, onChange }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void }) {
   const api = window.trades
   const [status, setStatus] = useState<KeyStatus | null>(null)
   const [key, setKey] = useState('')
@@ -90,6 +91,17 @@ export default function Settings() {
           <li><ShieldCheck size={14} /> Solo el proceso interno de la app la lee; la interfaz nunca la ve completa.</li>
           <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
         </ul>
+      </Card>
+
+      <Card className="settings-card">
+        <div className="settings-header">
+          <Code2 size={20} />
+          <div>
+            <h2>Modo desarrollo</h2>
+            <p className="muted">Muestra la pestaña «Dev» con la documentación técnica de la app.</p>
+          </div>
+          <Switch label="Modo desarrollo" checked={settings.devMode} onChange={(v) => onChange({ devMode: v })} />
+        </div>
       </Card>
     </div>
   )
