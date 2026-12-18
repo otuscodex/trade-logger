@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, CheckCircle2, History, Home, Loader2, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, History, Home, Loader2, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -19,13 +19,14 @@ import {
 import type { PriceQuote, PricesState } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
+import type { UpdateStatus } from '../../main'
 import { IS_BETA } from '../../shared/edition'
-
-const logo = IS_BETA ? logoBeta : logoNormal
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { formatDate, formatMoney, formatQuantity, numberToInput, parseNumber, today } from './format'
 import logoNormal from './assets/logo.svg'
 import logoBeta from './assets/logo-beta.svg'
+
+const logo = IS_BETA ? logoBeta : logoNormal
 
 type BuyInitial = { ticker?: string; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
 type SellInitial = { lots?: number | null; price?: number | null; date?: string | null; fee?: number | null }
@@ -152,6 +153,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           <p className="muted">Posiciones por lotes, vendidas siempre en orden FIFO.</p>
         </div>
         <div className="header-actions">
+          <UpdateButton />
           <PricesStatus prices={prices} refreshing={refreshing} onRefresh={refreshPrices} />
           <Button variant="ghost" size="sm" onClick={() => setView({ kind: 'settings' })}>
             <SettingsIcon size={16} /> Ajustes
@@ -315,6 +317,28 @@ function PricesStatus({ prices, refreshing, onRefresh }: { prices: PricesState; 
     <Button variant="ghost" size="sm" onClick={onRefresh} disabled={refreshing} title="Precios de Yahoo Finance, con unos 15 minutos de retraso">
       {refreshing ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
       {refreshing ? 'Actualizando…' : last ? `Precios ${timeAgo(last)}` : 'Actualizar precios'}
+    </Button>
+  )
+}
+
+// Aviso discreto cuando hay una versión nueva ya descargada. La app la busca cada hora;
+// el usuario decide cuándo reiniciar y, si no lo hace, se instala al cerrar.
+function UpdateButton() {
+  const [status, setStatus] = useState<UpdateStatus>({ state: 'idle' })
+  useEffect(() => {
+    window.trades.getUpdateStatus().then((s) => setStatus(s as UpdateStatus))
+    return window.trades.onUpdateStatus((s) => setStatus(s as UpdateStatus))
+  }, [])
+  if (status.state !== 'ready') return null
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="update-button"
+      title={`La versión ${status.version} está descargada. Se instalará al reiniciar o al cerrar la app.`}
+      onClick={() => window.trades.installUpdate()}
+    >
+      <ArrowUpCircle size={16} /> Actualizar a {status.version}
     </Button>
   )
 }

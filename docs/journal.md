@@ -167,3 +167,15 @@ quitar de la app las menciones al dictado.
 ## 2026-12-18 · Tema oscuro, anotado como propuesta (0.1.13)
 
 Se acuerda un tema oscuro con selector Claro / Oscuro / Sistema en la cabecera y en Ajustes.
+
+## 2026-12-18 · Aviso de actualización con la app abierta (0.1.14)
+
+**Qué.** Botón discreto «Actualizar a X.Y.Z» en la cabecera de la pantalla principal cuando la
+nueva versión ya está descargada.
+
+**Por qué.** La app ya buscaba actualizaciones cada hora y las descargaba, pero el botón para
+aplicarlas solo estaba en la pantalla de bienvenida; quien la deja abierta no se enteraba.
+
+**Cómo.** El componente escucha el estado del actualizador (`update:status`) y solo aparece en el
+estado `ready`. Al pulsarlo llama a `quitAndInstall`. Sin pulsarlo, se instala al cerrar
+(`autoInstallOnAppQuit`). Vale para las dos ediciones.
