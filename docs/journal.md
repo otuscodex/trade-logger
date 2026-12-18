@@ -224,3 +224,13 @@ tipos, reglas y versión de formato), visible en la pestaña «Dev».
 
 **Cómo.** Se incluye al compilar como los demás documentos. AGENTS.md lo añade a los documentos
 vivos: se actualiza en el mismo PR que cambie cualquier dato guardado.
+
+## 2026-12-18 · Visor de datos crudos (0.1.19)
+
+**Qué.** En «Dev», la sección «Datos guardados» muestra los JSON de la app como un árbol plegable:
+número de elementos, fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
+
+**Cómo.**
+- IPC `dev:data-files`: el proceso principal lee solo los cuatro ficheros conocidos (nunca una ruta
+  que venga de la interfaz) y responde vacío si el modo desarrollo está apagado.
+- Solo lectura. La clave no puede aparecer porque no está en ningún fichero.

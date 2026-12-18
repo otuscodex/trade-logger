@@ -323,3 +323,21 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .subtab { border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; }
 .subtab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* Visor de datos crudos */
+.data-viewer { display: grid; gap: 12px; }
+.data-files { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.data-file-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.data-file-header h2 { font-size: 18px; }
+.json-tree { margin-top: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; line-height: 1.7; }
+.jt-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jt-branch { border: none; background: none; font: inherit; color: inherit; cursor: pointer; padding-top: 0; padding-bottom: 0; border-radius: 4px; }
+.jt-branch:hover { background: var(--muted); }
+.jt-key { color: var(--foreground); font-weight: 600; }
+.jt-hint { color: var(--primary); }
+.jt-count { color: var(--muted-foreground); font-size: 12px; }
+.jt-str { color: #047857; }
+.jt-num { color: #1d4ed8; }
+.jt-bool { color: #9333ea; }
+.jt-null { color: var(--muted-foreground); font-style: italic; }
+.jt-date { color: var(--muted-foreground); font-family: inherit; }

@@ -9,7 +9,7 @@ import type { PriceQuote, PricesState, RateResult } from '../shared/prices'
 // referencia del BCE. Todas las llamadas de red se hacen aquí, nunca desde la interfaz.
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey'] })
-const CACHE_FILE = 'prices-cache.json'
+export const CACHE_FILE = 'prices-cache.json'
 
 // Yahoo da algunas bolsas en subunidades (peniques en Londres, por ejemplo).
 const SUBUNITS: Record<string, { currency: string; factor: number }> = {

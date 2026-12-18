@@ -10,18 +10,13 @@ Ninguna por ahora.
 
 ## Propuestas
 
-1. **Visor de datos crudos.** En la pestaña «Dev», los ficheros JSON que guarda la app
-   (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como un árbol navegable
-   y fácil de leer: nodos plegables, número de elementos, fechas e importes legibles. Solo lectura.
-   La clave de Claude nunca aparece, porque no está en esos ficheros sino en el Administrador de
-   credenciales.
-2. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
+1. **Tema oscuro.** Selector rápido Claro / Oscuro / Sistema, a mano en la cabecera y también en
    Ajustes. Se recuerda entre sesiones (en `settings.json`). Las dos ediciones lo tienen.
-3. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
+2. **Informe fiscal anual.** Por cada venta del año: lotes vendidos (FIFO), coste y venta con
    comisiones, y ganancia o pérdida en euros con el tipo BCE guardado. Exportable para la
    declaración de la renta.
-4. **Gráfico de evolución** de cada posición desde la compra.
-5. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
+3. **Gráfico de evolución** de cada posición desde la compra.
+4. **Exportar datos y copia de seguridad** (CSV o copia con un clic).
 
 ## Ideas para más adelante
 
