@@ -1,0 +1,45 @@
+# Novedades
+
+Qué cambia en cada versión publicada de Trade Logger.
+
+## Próxima versión
+
+Ya disponible en Trade Logger Beta.
+
+- **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
+  un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
+- **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
+- **El intérprete es solo texto.** Escribe en lenguaje natural lo que has hecho; la app ya no habla
+  de dictado.
+- **Trade Logger Beta.** Una segunda app opcional, con icono naranja y sus propios datos, para
+  probar las novedades antes de que se publiquen.
+
+## 0.1.4 · 18 de diciembre de 2026
+
+- **Intérprete con Claude.** Escribe lo que has hecho («He comprado 5 ASML a 698,20 con 6 € de
+  comisión») y la app te propone la compra, venta o corrección ya rellena para que la revises.
+  Rechaza cualquier petición que no sea registrar operaciones.
+- **Pestaña Ajustes** para guardar tu clave de Claude en el Administrador de credenciales de
+  Windows.
+
+## 0.1.3 · 17 de diciembre de 2026
+
+- **Precios actuales** de Yahoo Finance (con unos 15 minutos de retraso), con el valor y el
+  resultado latente de cada posición y de cada lote.
+- **Tipo de cambio del BCE** rellenado solo al comprar o vender en otra divisa.
+
+## 0.1.2 · 17 de diciembre de 2026
+
+- **Posiciones por lotes.** Cada compra es un lote de acciones enteras; las ventas son de lotes
+  completos y siempre los más antiguos primero (FIFO).
+- Comisiones de compra, de venta prevista y de venta real.
+- **Historial** de todo lo que registras, corriges o borras.
+
+## 0.1.1 · 17 de diciembre de 2026
+
+- Versión de prueba de la actualización automática.
+
+## 0.1.0 · 17 de diciembre de 2026
+
+- Primera versión: asistente de bienvenida, carpeta de datos a tu elección y actualizaciones
+  automáticas.

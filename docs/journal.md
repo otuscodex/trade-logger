@@ -186,3 +186,20 @@ estado `ready`. Al pulsarlo llama a `quitAndInstall`. Sin pulsarlo, se instala a
 atajo Win+H, las menciones al dictado y al audio, y el estilo `kbd` que ya no se usaba.
 
 **Por qué.** El dictado de Windows no funcionaba bien. Cada usuario hace llegar el texto como quiera.
+
+## 2026-12-18 · Novedades (0.1.16)
+
+**Qué.** `CHANGELOG.md` con las novedades de cada versión publicada, en lenguaje de usuario, y una
+pestaña Novedades que lo muestra.
+
+**Por qué.** El journal es la historia técnica; el usuario necesita saber qué cambia sin detalles
+internos. Se mantienen separados.
+
+**Cómo.**
+- El `.md` se incluye al compilar con `?raw` de Vite, así cada versión enseña sus propias novedades
+  y nada se escribe dos veces.
+- Se renderiza con `react-markdown` 10 y `remark-gfm` 4 (tablas), empaquetados en la interfaz. No
+  se interpreta HTML incrustado.
+- Los enlaces `https` se abren en el navegador (IPC `app:open-external`, solo `https`). Además, la
+  ventana ya no puede navegar ni abrir ventanas nuevas.
+- Lo aún no publicado se agrupa en «Próxima versión»; al publicar se le pone versión y fecha.

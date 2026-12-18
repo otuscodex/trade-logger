@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { autoUpdater } from 'electron-updater'
@@ -83,6 +83,10 @@ function createWindow(): void {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
+  // La ventana nunca navega fuera de la app ni abre ventanas nuevas.
+  mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => {
     mainWindow = null
@@ -122,6 +126,10 @@ function setupAutoUpdater(): void {
 }
 
 ipcMain.handle('app:version', () => app.getVersion())
+// Abre en el navegador solo enlaces https (por ejemplo, los de los documentos).
+ipcMain.handle('app:open-external', (_e, url: string) => {
+  if (typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url)) return shell.openExternal(url)
+})
 registerWorkspaceIpc(() => mainWindow)
 registerPositionsIpc()
 registerPricesIpc()

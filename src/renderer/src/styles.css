@@ -293,3 +293,21 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 
 /* Aviso de actualización descargada */
 .update-button { color: var(--success); border-color: var(--success-border); background: var(--success-bg); }
+
+/* Documentos Markdown (Novedades y pestaña Dev) */
+.doc-card { padding: 28px 36px; }
+.markdown { line-height: 1.6; max-width: 860px; }
+.markdown h1 { font-size: 24px; margin: 0 0 12px; }
+.markdown h2 { font-size: 18px; margin: 28px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.markdown h3 { font-size: 15px; margin: 20px 0 6px; }
+.markdown p { margin: 8px 0; }
+.markdown ul, .markdown ol { margin: 8px 0; padding-left: 22px; }
+.markdown li { margin: 3px 0; }
+.markdown a { color: var(--primary); }
+.markdown code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 0.9em; background: var(--muted); padding: 1px 5px; border-radius: 4px; }
+.markdown pre { background: var(--muted); padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+.markdown pre code { background: none; padding: 0; }
+.markdown hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+.markdown blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted-foreground); }
+.markdown-table { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; }
+.markdown-table .table { margin: 0; }

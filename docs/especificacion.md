@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.15
+**Versión descrita:** 0.1.16
 
 ## Qué es
 
@@ -38,7 +38,8 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
    precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
 3. **Historial.**
-4. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar).
+4. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
+5. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar).
 
 Cabecera de la pantalla principal: estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
 hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia e instala).
@@ -79,6 +80,8 @@ para borrar un lote y deshacer una venta.
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
 
 Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y se comunica por IPC.
+La ventana no puede navegar fuera de la app ni abrir ventanas; los enlaces `https` de los documentos
+se abren en el navegador del sistema.
 
 ## Arquitectura
 
@@ -87,7 +90,9 @@ Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y
   secretos (`secrets.ts`) e intérprete (`assistant.ts`).
 - `src/preload`: expone `window.trades`.
 - `src/shared`: tipos y cálculos comunes (FIFO, resultados) y la edición (`edition.ts`).
-- `src/renderer`: interfaz React con CSS propio.
+- `src/renderer`: interfaz React con CSS propio. Los documentos `.md` del repo se incluyen al compilar
+  (`?raw` de Vite, `src/renderer/src/docs.ts`) y se renderizan con `react-markdown` + `remark-gfm`,
+  sin HTML incrustado.
 - Dependencias de producción: `electron-updater` y `@napi-rs/keyring` (nativa). El resto se empaqueta
   en el bundle.
 
