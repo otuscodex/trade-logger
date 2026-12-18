@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.22
+**Versión descrita:** 0.1.23
 
 ## Qué es
 
@@ -46,7 +46,8 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
    app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
    de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
-7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar), apariencia (tema) e
+7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar); tus datos (exportar
+   lotes y ventas a CSV, crear y restaurar copia de seguridad); apariencia (tema) e
    interruptor del modo desarrollo.
 
 Cabecera de la pantalla principal: selector de tema (Claro / Oscuro / Sistema), estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
@@ -79,6 +80,19 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 - Exportación desde el proceso principal, que recalcula a partir de `positions.json`: CSV para Excel
   en español (`;`, coma decimal, BOM UTF-8) y PDF A4 apaisado (`printToPDF` de una ventana oculta
   sin JavaScript). Se guarda donde elija el usuario.
+
+## Exportar y copia de seguridad
+
+- **CSV de operaciones:** una fila por compra (lote) y otra por venta, en formato de Excel en
+  español (`;`, coma decimal, BOM UTF-8). Solo para consultar; no se puede importar.
+- **Copia de seguridad:** un único JSON (`trade-logger-backup`, versión 1) con las posiciones y los
+  ajustes. No incluye la clave de Claude ni la caché de precios. Formato en
+  [modelo-datos.md](modelo-datos.md).
+- **Restaurar** en dos pasos: el proceso principal abre y valida el fichero y muestra un resumen
+  (fecha, versión, posiciones, lotes y ventas); solo si el usuario confirma, reemplaza los datos. La
+  interfaz nunca envía rutas: el fichero pendiente lo guarda el proceso principal.
+- Antes de restaurar se copia el `positions.json` actual a `positions.json.antes-de-restaurar-<fecha>`
+  en la carpeta de datos.
 
 ## Tema
 

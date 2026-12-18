@@ -4,8 +4,9 @@ import type { KeyStatus } from '../../shared/assistant'
 import type { AppSettings, SettingsPatch } from '../../shared/settings'
 import { Alert, Badge, Button, Card, Field, Switch } from './components/ui'
 import ThemePicker from './components/ThemePicker'
+import DataCard from './DataCard'
 
-export default function Settings({ settings, onChange }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void }) {
+export default function Settings({ settings, onChange, onRestored }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void; onRestored: () => void }) {
   const api = window.trades
   const [status, setStatus] = useState<KeyStatus | null>(null)
   const [key, setKey] = useState('')
@@ -93,6 +94,8 @@ export default function Settings({ settings, onChange }: { settings: AppSettings
           <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
         </ul>
       </Card>
+
+      <DataCard onRestored={onRestored} />
 
       <Card className="settings-card">
         <div className="settings-header">

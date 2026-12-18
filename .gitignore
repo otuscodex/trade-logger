@@ -30,3 +30,7 @@ positions.json*
 # Sistema
 .DS_Store
 Thumbs.db
+# Exportaciones y copias del usuario
+trade-logger-copia-*.json
+trade-logger-operaciones-*.csv
+informe-fiscal-*

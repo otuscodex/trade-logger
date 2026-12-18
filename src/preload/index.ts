@@ -7,6 +7,7 @@ import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
+import type { FileActionResult, InspectResult, RestoreResult } from '../shared/backup'
 import type { ExportResult } from '../main/tax'
 
 const api = {
@@ -40,6 +41,11 @@ const api = {
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: SettingsPatch): Promise<AppSettings> => ipcRenderer.invoke('settings:set', patch),
   getDataFiles: (): Promise<DataFileView[]> => ipcRenderer.invoke('dev:data-files'),
+  exportCsv: (): Promise<FileActionResult> => ipcRenderer.invoke('data:export-csv'),
+  createBackup: (): Promise<FileActionResult> => ipcRenderer.invoke('backup:create'),
+  inspectBackup: (): Promise<InspectResult> => ipcRenderer.invoke('backup:inspect'),
+  restoreBackup: (): Promise<RestoreResult> => ipcRenderer.invoke('backup:restore'),
+  cancelBackup: (): Promise<void> => ipcRenderer.invoke('backup:cancel'),
   exportTax: (year: number, format: 'csv' | 'pdf'): Promise<ExportResult> => ipcRenderer.invoke('tax:export', year, format),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)

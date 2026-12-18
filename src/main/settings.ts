@@ -44,6 +44,13 @@ export function applyTheme(theme: Theme = readSettings().theme): void {
   nativeTheme.themeSource = theme
 }
 
+// Restaura unos ajustes completos (de una copia), validándolos igual que un cambio normal.
+export function writeAllSettings(settings: Partial<AppSettings>): void {
+  const next = applyPatch({ ...DEFAULT_SETTINGS }, settings)
+  writeSettings(next)
+  applyTheme(next.theme)
+}
+
 export function registerSettingsIpc(): void {
   ipcMain.handle('settings:get', () => readSettings())
   ipcMain.handle('settings:set', (_e, patch: SettingsPatch) => {
