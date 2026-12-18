@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.14
+**Versión descrita:** 0.1.15
 
 ## Qué es
 
@@ -51,7 +51,8 @@ para borrar un lote y deshacer una venta.
 
 ## Intérprete
 
-- Texto libre escrito o dictado con Win+H (el dictado lo hace Windows).
+- Texto libre en lenguaje natural. La app no tiene dictado: cómo llega el texto (teclado, un
+  dictado propio del usuario…) es cosa de cada uno.
 - Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
 - Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_edit_lot`, `propose_delete_lot`,
   `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.

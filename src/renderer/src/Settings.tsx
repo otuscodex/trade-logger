@@ -46,7 +46,7 @@ export default function Settings() {
           <KeyRound size={20} />
           <div>
             <h2>Clave de Claude</h2>
-            <p className="muted">La usa el intérprete para entender lo que escribes o dictas.</p>
+            <p className="muted">La usa el intérprete para entender lo que escribes.</p>
           </div>
           {status && (status.saved ? <Badge tone="success">Guardada</Badge> : <Badge tone="warning">Sin clave</Badge>)}
         </div>
@@ -88,7 +88,7 @@ export default function Settings() {
         <ul className="settings-facts muted small">
           <li><ShieldCheck size={14} /> Se guarda en el Administrador de credenciales de Windows, cifrada con tu usuario. Nunca en ficheros ni en la carpeta de datos.</li>
           <li><ShieldCheck size={14} /> Solo el proceso interno de la app la lee; la interfaz nunca la ve completa.</li>
-          <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último. El audio del dictado lo procesa Windows.</li>
+          <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
         </ul>
       </Card>
     </div>
