@@ -9,6 +9,9 @@ Ya disponible en Trade Logger Beta.
 - **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
+- **Informe fiscal anual.** Cada venta del año con sus lotes FIFO, valor de transmisión, de
+  adquisición y resultado en euros, con los totales para la declaración de la renta. Exportable a
+  CSV y PDF. Avisa si una pérdida podría no computar por la regla de los dos meses.
 - **Tema oscuro.** Elige Claro, Oscuro o el mismo que Windows desde la cabecera o desde Ajustes.
 - **Modo desarrollo.** En Ajustes puedes activar una pestaña «Dev» con la documentación técnica
   de la app y un visor de los datos que guarda, en forma de árbol.

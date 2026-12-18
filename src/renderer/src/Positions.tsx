@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, History, Home, Loader2, Megaphone, Pencil, Plus, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -21,6 +21,7 @@ import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
 import Novedades from './Novedades'
 import Dev from './Dev'
+import TaxView from './TaxView'
 import ThemePicker from './components/ThemePicker'
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../shared/settings'
 import type { UpdateStatus } from '../../main'
@@ -43,7 +44,7 @@ type DialogState =
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'tax' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
 
 export default function Positions({ onHome }: { onHome: () => void }) {
   const api = window.trades
@@ -186,6 +187,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         <button className={`tab ${view.kind === 'history' ? 'active' : ''}`} onClick={() => setView({ kind: 'history' })}>
           <History size={16} /> Historial
         </button>
+        <button className={`tab ${view.kind === 'tax' ? 'active' : ''}`} onClick={() => setView({ kind: 'tax' })}>
+          <Receipt size={16} /> Informe fiscal
+        </button>
         <button className={`tab ${view.kind === 'news' ? 'active' : ''}`} onClick={() => setView({ kind: 'news' })}>
           <Megaphone size={16} /> Novedades
         </button>
@@ -206,6 +210,8 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         <Settings settings={settings} onChange={changeSettings} />
       ) : view.kind === 'dev' && settings.devMode ? (
         <Dev />
+      ) : view.kind === 'tax' ? (
+        <TaxView positions={data.positions} />
       ) : view.kind === 'news' ? (
         <Novedades />
       ) : view.kind === 'history' ? (

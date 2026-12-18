@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.20
+**Versión descrita:** 0.1.21
 
 ## Qué es
 
@@ -38,12 +38,14 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
    precio actual, coste, valor, resultado latente y realizado); detalle con lotes y ventas.
 3. **Historial.**
-4. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
-5. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
+4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
+   y resultado en euros; totales de ganancias, pérdidas y saldo neto; avisos; exportación a CSV y PDF.
+5. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
+6. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
    app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
    de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
-6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar), apariencia (tema) e
+7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar), apariencia (tema) e
    interruptor del modo desarrollo.
 
 Cabecera de la pantalla principal: selector de tema (Claro / Oscuro / Sistema), estado de los precios, Ajustes, Inicio, Nueva compra y, cuando
@@ -54,6 +56,20 @@ segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión s
 
 Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
+
+## Informe fiscal
+
+Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
+- Valor de transmisión = acciones × precio de venta − comisión de venta, en euros al tipo BCE de la venta.
+- Valor de adquisición = Σ (acciones × precio + comisión de compra) de cada lote vendido, cada uno al
+  tipo BCE de su fecha de compra. Euros = importe / tipo BCE.
+- Resultado = transmisión − adquisición, redondeado a céntimos por venta.
+- Aviso por la regla de los dos meses (art. 33.5.f LIRPF): pérdida con compras del mismo valor en
+  los dos meses anteriores o posteriores a la venta, sin contar los lotes vendidos. Solo avisa.
+- Una venta sin tipo BCE (suyo o de algún lote) se muestra pero no suma en los totales.
+- Exportación desde el proceso principal, que recalcula a partir de `positions.json`: CSV para Excel
+  en español (`;`, coma decimal, BOM UTF-8) y PDF A4 apaisado (`printToPDF` de una ventana oculta
+  sin JavaScript). Se guarda donde elija el usuario.
 
 ## Tema
 
