@@ -10,7 +10,7 @@ Ya disponible en Trade Logger Beta.
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.
 - **Modo desarrollo.** En Ajustes puedes activar una pestaña «Dev» con la documentación técnica
-  de la app.
+  de la app y un visor de los datos que guarda, en forma de árbol.
 - **El intérprete es solo texto.** Escribe en lenguaje natural lo que has hecho; la app ya no habla
   de dictado.
 - **Trade Logger Beta.** Una segunda app opcional, con icono naranja y sus propios datos, para

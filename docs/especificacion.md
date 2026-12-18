@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.18
+**Versión descrita:** 0.1.19
 
 ## Qué es
 
@@ -40,7 +40,9 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
 3. **Historial.**
 4. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
 5. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
-   pestañas internas; los enlaces entre documentos funcionan.
+   pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
+   app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
+   de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
 6. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar) e interruptor del modo
    desarrollo.
 

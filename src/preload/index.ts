@@ -5,6 +5,7 @@ import type { BuyInput, LotPatch, SellInput } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
 import type { LookupResult, PricesState, RateResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
+import type { DataFileView } from '../shared/dev'
 
 const api = {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
@@ -35,6 +36,7 @@ const api = {
   deleteKey: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:delete-key'),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (patch: SettingsPatch): Promise<AppSettings> => ipcRenderer.invoke('settings:set', patch),
+  getDataFiles: (): Promise<DataFileView[]> => ipcRenderer.invoke('dev:data-files'),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)
     ipcRenderer.on('update:status', listener)
