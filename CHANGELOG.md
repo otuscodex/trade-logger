@@ -6,6 +6,11 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Todo en euros.** Las compras se anotan en euros, como te las cobra el bróker, aunque el valor
+  cotice en dólares. El precio actual y el gráfico se pasan a euros solos. Tus posiciones antiguas
+  en otra divisa siguen igual.
+- **ISIN.** Puedes indicar el ISIN de cada valor y buscar con él su ticker. También puedes editar el
+  ticker, el nombre y el ISIN de una posición, por ejemplo para tomar el precio de otra bolsa.
 - **Aviso de actualización.** Si dejas la app abierta y hay una versión nueva descargada, aparece
   un botón «Actualizar» en la cabecera. Tú decides cuándo reiniciar.
 - **Pantalla de Novedades**, esta misma, con lo que cambia en cada versión.

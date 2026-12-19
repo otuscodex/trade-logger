@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
-import type { BuyInput, LotPatch, SellInput } from '../shared/positions'
+import type { BuyInput, LotPatch, PositionPatch, SellInput } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
-import type { LookupResult, PricesState, RateResult } from '../shared/prices'
+import type { LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
@@ -25,6 +25,8 @@ const api = {
   sell: (input: SellInput): Promise<PositionsResult> => ipcRenderer.invoke('positions:sell', input),
   updateLot: (positionId: string, lotId: string, patch: LotPatch): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:update-lot', positionId, lotId, patch),
+  updatePosition: (positionId: string, patch: PositionPatch): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:update-position', positionId, patch),
   deleteLot: (positionId: string, lotId: string): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:delete-lot', positionId, lotId),
   undoLastSale: (positionId: string): Promise<PositionsResult> =>
@@ -32,7 +34,9 @@ const api = {
   getPrices: (): Promise<PricesState> => ipcRenderer.invoke('prices:get'),
   refreshPrices: (symbols: string[]): Promise<PricesState> => ipcRenderer.invoke('prices:refresh', symbols),
   lookupTicker: (symbol: string): Promise<LookupResult> => ipcRenderer.invoke('prices:lookup', symbol),
-  getHistory: (symbol: string, from: string): Promise<HistoryResult> => ipcRenderer.invoke('prices:history', symbol, from),
+  searchSecurities: (query: string): Promise<SearchResult> => ipcRenderer.invoke('prices:search', query),
+  getHistory: (symbol: string, from: string, currency: string): Promise<HistoryResult> =>
+    ipcRenderer.invoke('prices:history', symbol, from, currency),
   ecbRate: (currency: string, date: string): Promise<RateResult> => ipcRenderer.invoke('fx:ecb', currency, date),
   interpret: (text: string): Promise<InterpretResult> => ipcRenderer.invoke('assistant:interpret', text),
   getKeyStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:key-status'),

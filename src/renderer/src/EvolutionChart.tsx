@@ -47,8 +47,8 @@ export default function EvolutionChart({ position: p }: { position: Position }) 
   useEffect(() => {
     if (!first) return
     setData(null)
-    window.trades.getHistory(p.ticker, first).then(setData)
-  }, [p.ticker, first])
+    window.trades.getHistory(p.ticker, first, p.currency).then(setData)
+  }, [p.ticker, first, p.currency])
 
   const markers: Marker[] = useMemo(() => [
     ...p.lots.map((l) => ({ kind: 'buy' as const, date: l.date, price: l.price, text: `Compra de ${formatQuantity(l.quantity)} a ${formatMoney(l.price, p.currency)}` })),

@@ -10,17 +10,20 @@ import {
   openLots,
   planSale,
   roundQuantity,
+  isValidIsin,
   isValidQuantity,
+  normalizeIsin,
   saleResult,
   summarize,
   type BuyInput,
+  type PositionPatch,
   type HistoryEntry,
   type Lot,
   type Position,
   type PositionsFile,
   type SellInput
 } from '../../shared/positions'
-import type { PriceQuote, PricesState } from '../../shared/prices'
+import type { PriceQuote, PricesState, SecurityMatch } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
 import Novedades from './Novedades'
@@ -38,12 +41,13 @@ import logoBeta from './assets/logo-beta.svg'
 
 const logo = IS_BETA ? logoBeta : logoNormal
 
-type BuyInitial = { ticker?: string; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
+type BuyInitial = { ticker?: string; isin?: string | null; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
 type SellInitial = { quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
   | { kind: 'buy'; position?: Position; initial?: BuyInitial; fromAssistant?: boolean }
+  | { kind: 'edit-position'; position: Position }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
   | { kind: 'edit-lot'; position: Position; lot: Lot; initial?: LotInitial; fromAssistant?: boolean }
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
@@ -112,7 +116,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
     const pos = (id: string) => data.positions.find((p) => p.id === id)
     switch (proposal.kind) {
       case 'buy': {
-        const existing = data.positions.find((p) => p.ticker === proposal.ticker)
+        const existing =
+          (proposal.isin ? data.positions.find((p) => p.isin === proposal.isin) : undefined) ??
+          data.positions.find((p) => p.ticker === proposal.ticker)
         setDialog({ kind: 'buy', position: existing, initial: proposal, fromAssistant: true })
         break
       }
@@ -227,6 +233,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           quote={quoteFor(prices, selected)}
           onBack={() => setView({ kind: 'list' })}
           onBuyMore={() => setDialog({ kind: 'buy', position: selected })}
+          onEditPosition={() => setDialog({ kind: 'edit-position', position: selected })}
           onSell={() => setDialog({ kind: 'sell', position: selected })}
           onEditLot={(lot) => setDialog({ kind: 'edit-lot', position: selected, lot })}
           onDeleteLot={(lot) =>
@@ -261,6 +268,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
 
       {dialog?.kind === 'buy' && (
         <BuyDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
+      )}
+      {dialog?.kind === 'edit-position' && (
+        <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
       )}
       {dialog?.kind === 'sell' && (
         <SellDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
@@ -318,10 +328,14 @@ function Pct({ value }: { value: number | null }) {
   return <span className={`pct ${value >= 0 ? 'pnl-up' : 'pnl-down'}`}>{value > 0 ? '+' : ''}{value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %</span>
 }
 
+// Precio actual en la divisa de la posición (euros en las nuevas): si el valor cotiza en otra
+// divisa, se usa el precio ya pasado a euros. Una posición antigua en otra divisa solo usa su cotización.
 function quoteFor(prices: PricesState, p: Position): PriceQuote | null {
   const q = prices.quotes[p.ticker.toUpperCase()]
-  // Solo se usa si la divisa coincide con la de la posición.
-  return q && q.currency === p.currency ? q : null
+  if (!q) return null
+  if (q.currency === p.currency) return q
+  if (p.currency === 'EUR' && typeof q.eurPrice === 'number' && q.eurPrice > 0) return { ...q, price: q.eurPrice, currency: 'EUR' }
+  return null
 }
 
 // Valor actual y resultado latente de unos lotes abiertos, descontando comisiones de compra y de venta previstas.
@@ -497,8 +511,9 @@ function PositionList({
                 <td>
                   <div className="ticker">{p.ticker}</div>
                   {p.name && <div className="muted small">{p.name}</div>}
+                  {p.isin && <div className="muted small">{p.isin}</div>}
                 </td>
-                <td><span className="muted">{p.exchange || '—'}</span> <Badge>{p.currency}</Badge></td>
+                <td><span className="muted">{p.exchange || '—'}</span>{p.currency !== 'EUR' && <> <Badge>{p.currency}</Badge></>}</td>
                 <td className="num">{s.openLots > 0 ? s.openLots : <Badge>Cerrada</Badge>}</td>
                 <td className="num">{s.openShares > 0 ? formatQuantity(s.openShares) : '—'}</td>
                 <td className="num">{s.openShares > 0 ? formatMoney(s.averagePrice, p.currency) : '—'}</td>
@@ -526,12 +541,13 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, quote: q, onBack, onBuyMore, onSell, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onBuyMore, onEditPosition, onSell, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
   quote: PriceQuote | null
   onBack: () => void
   onBuyMore: () => void
+  onEditPosition: () => void
   onSell: () => void
   onEditLot: (lot: Lot) => void
   onDeleteLot: (lot: Lot) => void
@@ -554,9 +570,11 @@ function PositionDetail({
           <h2>{p.ticker}</h2>
           {p.name && <span className="muted">{p.name}</span>}
           {p.exchange && <Badge>{p.exchange}</Badge>}
-          <Badge>{p.currency}</Badge>
+          {p.isin && <Badge>{p.isin}</Badge>}
+          {p.currency !== 'EUR' && <Badge>{p.currency}</Badge>}
         </div>
         <div className="header-actions">
+          <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre e ISIN"><Pencil size={16} /> Editar valor</Button>
           <Button variant="outline" onClick={onSell} disabled={s.openLots === 0}>
             <TrendingDown size={16} /> Vender
           </Button>
@@ -703,7 +721,8 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   sell: { text: 'Venta', tone: 'info' },
   'edit-lot': { text: 'Corrección', tone: 'warning' },
   'delete-lot': { text: 'Borrado', tone: 'warning' },
-  'undo-sale': { text: 'Venta deshecha', tone: 'warning' }
+  'undo-sale': { text: 'Venta deshecha', tone: 'warning' },
+  'edit-position': { text: 'Corrección del valor', tone: 'warning' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
@@ -842,7 +861,9 @@ function BuyDialog({
   const [ticker, setTicker] = useState(position?.ticker ?? initial?.ticker ?? '')
   const [exchange, setExchange] = useState(position?.exchange ?? '')
   const [name, setName] = useState(position?.name ?? '')
-  const [currency, setCurrency] = useState(position?.currency ?? 'EUR')
+  const [isin, setIsin] = useState(position?.isin ?? initial?.isin ?? '')
+  // Todo va en euros; solo una posición antigua en otra divisa sigue en la suya.
+  const currency = position?.currency ?? 'EUR'
   const [date, setDate] = useState(initial?.date ?? today())
   const quantity = useNumberField(n2i(initial?.quantity))
   const price = useNumberField(n2i(initial?.price))
@@ -853,9 +874,11 @@ function BuyDialog({
   const [found, setFound] = useState<PriceQuote | null>(null)
   const [checking, setChecking] = useState(false)
   const [checkedTicker, setCheckedTicker] = useState('')
+  const [matches, setMatches] = useState<SecurityMatch[] | null>(null)
+  const [searching, setSearching] = useState(false)
 
-  const check = async (): Promise<void> => {
-    const t = ticker.trim().toUpperCase()
+  const check = async (symbol = ticker): Promise<void> => {
+    const t = symbol.trim().toUpperCase()
     if (!t || t === checkedTicker) return
     setChecking(true)
     const r = await window.trades.lookupTicker(t)
@@ -867,12 +890,35 @@ function BuyDialog({
       setTicker(r.quote.symbol)
       setName(r.quote.name)
       setExchange(r.quote.exchange)
-      setCurrency(r.quote.currency)
-      if (!price.raw) price.setRaw(numberToInput(Number(r.quote.price.toFixed(4))))
+      const eurPrice = r.quote.currency === 'EUR' ? r.quote.price : r.quote.eurPrice
+      if (!price.raw && eurPrice) price.setRaw(numberToInput(Number(eurPrice.toFixed(4))))
     } else {
       setFound(null)
       setLocal(r.error)
     }
+  }
+
+  // Busca en Yahoo los tickers de un ISIN (o de un nombre) para elegir de cuál se toma el precio.
+  const searchIsin = async (): Promise<void> => {
+    const q = isin.trim() || name.trim()
+    if (!q) return setLocal('Escribe el ISIN o el nombre del valor.')
+    setSearching(true)
+    setMatches(null)
+    const r = await window.trades.searchSecurities(q)
+    setSearching(false)
+    if (r.ok) {
+      setMatches(r.matches)
+      setLocal(null)
+    } else {
+      setLocal(r.error)
+    }
+  }
+
+  const pick = (m: SecurityMatch): void => {
+    setMatches(null)
+    setTicker(m.symbol)
+    setFound(null)
+    check(m.symbol)
   }
 
   // Si viene del intérprete con un ticker nuevo, se comprueba al abrir.
@@ -883,25 +929,26 @@ function BuyDialog({
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
     if (!ticker.trim()) return setLocal('Falta el ticker.')
-    if (!/^[A-Za-z]{3}$/.test(currency)) return setLocal('La divisa debe ser un código de 3 letras (EUR, USD…).')
+    if (isin.trim() && !isValidIsin(isin)) return setLocal('El ISIN no es válido (2 letras, 9 caracteres y un dígito de control).')
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
     if (!isValidQuantity(quantity.value)) return setLocal(QUANTITY_ERROR)
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
     if (!(feeValue(fee.raw) >= 0) || !(feeValue(sellFee.raw) >= 0)) return setLocal('Revisa las comisiones.')
     setLocal(null)
     await onSubmit({
-      ticker, exchange, name, currency, date,
+      ticker, exchange, name, isin: isin.trim() ? normalizeIsin(isin) : null, date,
       quantity: quantity.value, price: price.value,
       fee: feeValue(fee.raw), expectedSellFee: feeValue(sellFee.raw), eurRate: rateValue(rate.raw)
     })
   }
 
   const locked = Boolean(position)
+  const foundEur = found ? (found.currency === 'EUR' ? found.price : found.eurPrice ?? null) : null
   return (
     <form onSubmit={submit}>
       <Dialog
         title={position ? `Comprar más ${position.ticker}` : 'Nueva compra'}
-        description="Cada compra es un lote. Admite fracciones de acción. Al vender, las acciones salen de los lotes más antiguos (FIFO)."
+        description="Cada compra es un lote, con importes en euros como los muestra el bróker. Admite fracciones de acción. Al vender, las acciones salen de los lotes más antiguos (FIFO)."
         onClose={onClose}
         footer={
           <>
@@ -913,7 +960,25 @@ function BuyDialog({
         <AssistantNote show={fromAssistant} />
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
-          <Field label="Ticker de Yahoo Finance" hint="Fuera de EE. UU. lleva sufijo: SAN.MC (Madrid), ASML.AS (Ámsterdam)…">
+          {!locked && (
+            <Field label="ISIN" hint="Opcional. Con él se busca el ticker y se identifica el valor.">
+              <div className="input-with-action">
+                <input
+                  className="input"
+                  value={isin}
+                  onChange={(e) => setIsin(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); searchIsin() } }}
+                  autoFocus
+                  placeholder="US0378331005"
+                  maxLength={14}
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={searchIsin} disabled={searching || (!isin.trim() && !name.trim())}>
+                  {searching ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Buscar
+                </Button>
+              </div>
+            </Field>
+          )}
+          <Field label="Ticker de Yahoo Finance" hint="De aquí sale el precio actual. Fuera de EE. UU. lleva sufijo: SAN.MC, APC.DE…">
             <div className="input-with-action">
               <input
                 className="input"
@@ -922,23 +987,35 @@ function BuyDialog({
                 onBlur={() => !locked && check()}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !found && !locked) { e.preventDefault(); check() } }}
                 disabled={locked}
-                autoFocus={!locked}
                 placeholder="AAPL"
               />
               {!locked && (
-                <Button type="button" variant="secondary" size="sm" onClick={check} disabled={checking || !ticker.trim()}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => check()} disabled={checking || !ticker.trim()}>
                   {checking ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
                 </Button>
               )}
             </div>
           </Field>
-          <Field label="Divisa" hint={locked ? undefined : found ? 'La de la cotización' : 'Se rellena al comprobar el ticker'}>
-            <input className="input" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))} disabled={locked || Boolean(found)} />
-          </Field>
+          {matches && (
+            <div className="matches span-2">
+              <div className="muted small">Elige de dónde tomar el precio:</div>
+              <ul>
+                {matches.map((m) => (
+                  <li key={m.symbol}>
+                    <button type="button" className="link" onClick={() => pick(m)}>{m.symbol}</button>{' '}
+                    <span className="muted small">{m.name} · {m.exchange || '—'}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {found && (
             <div className="found span-2">
               <CheckCircle2 size={16} className="step-icon ok" />
-              <span><strong>{found.name || found.symbol}</strong> · {found.exchange} · {found.currency} · cotiza a {formatMoney(found.price, found.currency)}</span>
+              <span>
+                <strong>{found.name || found.symbol}</strong> · {found.exchange} · cotiza a {formatMoney(found.price, found.currency)}
+                {found.currency !== 'EUR' && (foundEur ? <> (≈ {formatMoney(foundEur, 'EUR')})</> : <span className="muted"> (sin cambio a euros todavía)</span>)}
+              </span>
             </div>
           )}
           <Field label="Bolsa">
@@ -963,6 +1040,92 @@ function BuyDialog({
             <input className="input" inputMode="decimal" value={sellFee.raw} onChange={(e) => sellFee.setRaw(e.target.value)} placeholder="0" />
           </Field>
           <RateField currency={currency} field={rate} />
+        </div>
+      </Dialog>
+    </form>
+  )
+}
+
+// Corrige los datos del valor: el ticker del que sale el precio, la bolsa, el nombre y el ISIN.
+function EditPositionDialog({
+  position: p, error, onClose, onSubmit
+}: {
+  position: Position
+  error: string | null
+  onClose: () => void
+  onSubmit: (patch: PositionPatch) => Promise<void>
+}) {
+  const [ticker, setTicker] = useState(p.ticker)
+  const [exchange, setExchange] = useState(p.exchange)
+  const [name, setName] = useState(p.name)
+  const [isin, setIsin] = useState(p.isin ?? '')
+  const [found, setFound] = useState<PriceQuote | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [local, setLocal] = useState<string | null>(null)
+
+  const check = async (): Promise<void> => {
+    const t = ticker.trim().toUpperCase()
+    if (!t || t === p.ticker) return
+    setChecking(true)
+    const r = await window.trades.lookupTicker(t)
+    setChecking(false)
+    if (r.ok) {
+      setFound(r.quote)
+      setTicker(r.quote.symbol)
+      setExchange(r.quote.exchange)
+      setLocal(null)
+    } else {
+      setFound(null)
+      setLocal(r.error)
+    }
+  }
+
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!ticker.trim()) return setLocal('Falta el ticker.')
+    if (isin.trim() && !isValidIsin(isin)) return setLocal('El ISIN no es válido (2 letras, 9 caracteres y un dígito de control).')
+    setLocal(null)
+    await onSubmit({ ticker, exchange, name, isin: isin.trim() ? normalizeIsin(isin) : null })
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Dialog
+        title={`Editar ${p.ticker}`}
+        description="Cambiar el ticker solo cambia de dónde sale el precio actual: tus lotes y ventas no cambian. Quedará anotado en el historial."
+        onClose={onClose}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="submit">Guardar cambios</Button>
+          </>
+        }
+      >
+        {(local ?? error) && <Alert>{local ?? error}</Alert>}
+        <div className="form-grid">
+          <Field label="Ticker de Yahoo Finance">
+            <div className="input-with-action">
+              <input className="input" value={ticker} onChange={(e) => { setTicker(e.target.value.toUpperCase()); setFound(null) }} onBlur={check} autoFocus />
+              <Button type="button" variant="secondary" size="sm" onClick={check} disabled={checking || !ticker.trim()}>
+                {checking ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
+              </Button>
+            </div>
+          </Field>
+          <Field label="ISIN">
+            <input className="input" value={isin} onChange={(e) => setIsin(e.target.value.toUpperCase())} maxLength={14} placeholder="Sin ISIN" />
+          </Field>
+          {found && (
+            <div className="found span-2">
+              <CheckCircle2 size={16} className="step-icon ok" />
+              <span><strong>{found.name || found.symbol}</strong> · {found.exchange} · cotiza a {formatMoney(found.price, found.currency)}</span>
+            </div>
+          )}
+          <Field label="Bolsa">
+            <input className="input" value={exchange} onChange={(e) => setExchange(e.target.value)} disabled={Boolean(found)} />
+          </Field>
+          <Field label="Nombre">
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
         </div>
       </Dialog>
     </form>

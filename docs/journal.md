@@ -376,3 +376,35 @@ reconstruirlo. Se acuerda:
 - Comisión por defecto configurable, dividendos, retorno total por posición, dividendos en el
   informe fiscal, splits, devoluciones de prima (a mano o con el intérprete) e importación del Excel
   con Claude, como propuestas en ese orden.
+
+## 2026-12-19 · Todo en euros e ISIN (0.1.27)
+
+**Qué.** Las posiciones nuevas son siempre en euros y guardan el ISIN. El precio actual y el gráfico
+de un valor que cotiza en otra divisa se pasan a euros. Se puede editar el ticker, la bolsa, el
+nombre y el ISIN de una posición.
+
+**Por qué.** El bróker del propietario cobra y muestra todo en euros, también los valores
+americanos, e identifica los valores por ISIN. Con el ticker en dólares y el tipo BCE, el coste
+calculado no coincidía con lo pagado.
+
+**Decisiones.**
+- Las posiciones antiguas en otra divisa no se convierten: siguen en su divisa con su tipo BCE, como
+  hasta ahora. Convertirlas exigiría un tipo de cambio para cada lote y venta que puede faltar.
+- Precio en euros con el cambio de Yahoo (`USDEUR=X`), que es lo que hace el bróker al mostrarlo;
+  así sirve cualquier ticker (`AAPL` o `APC.DE`). El tipo BCE ya no se pide en las compras nuevas.
+- Una compra con el ISIN de una posición existente va a esa posición aunque el ticker sea otro.
+- Cambiar el ticker de una posición solo cambia de dónde sale el precio; queda en el historial
+  (`edit-position`).
+
+**Cómo.**
+- `positions.json` pasa a `schemaVersion: 3` (`isin` en cada posición). Las conversiones de formato
+  se encadenan (1 → 2 → 3) y cada paso se comprueba en la forma de su versión; el fichero antiguo se
+  guarda como `positions.json.v<N>-<fecha>`.
+- `prices-cache.json` añade `eurPrice`. El histórico se pide en la divisa de la posición y, si hace
+  falta, se convierte con el histórico diario del par de divisas.
+- Búsqueda por ISIN o nombre con `search` de `yahoo-finance2` (solo acciones, ETFs y fondos).
+- Intérprete: `propose_buy` añade `isin`; el contexto incluye el ISIN de cada posición.
+- Probado con datos inventados: validación de ISIN, compra en euros con ISIN, misma posición por
+  ISIN, edición del valor y migraciones 1 → 3 y 2 → 3, con un `electron` simulado. No se ha podido
+  probar contra Yahoo desde el entorno de desarrollo (sin acceso de red a Yahoo).
+

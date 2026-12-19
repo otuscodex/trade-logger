@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import Anthropic from '@anthropic-ai/sdk'
 import { deleteApiKey, maskedApiKey, readApiKey, saveApiKey } from './secrets'
 import { listPositions } from './positions'
-import { isTouched, openLots, roundQuantity, type PositionsFile } from '../shared/positions'
+import { isTouched, isValidIsin, normalizeIsin, openLots, roundQuantity, type PositionsFile } from '../shared/positions'
 import type { InterpretResult, KeyStatus, Proposal, SaveKeyResult } from '../shared/assistant'
 
 // Intérprete de frases: convierte lo que el usuario dice o escribe en una propuesta
@@ -19,6 +19,8 @@ propose_buy, propose_sell, propose_edit_lot, propose_delete_lot, propose_undo_la
 
 Reglas de la app:
 - Cada compra es un lote. Las cantidades pueden tener decimales (fracciones de acción, hasta 6 decimales).
+- Todos los importes (precios y comisiones) van en euros, como los muestra el bróker, aunque el valor cotice en otra divisa.
+- Si el usuario da el ISIN de un valor (2 letras y 10 caracteres, por ejemplo US0378331005), pásalo en isin.
 - Una venta indica cuántas acciones se venden; la app las saca sola de los lotes más antiguos (FIFO), aunque
   eso vacíe un lote y deje otro a medias. Si el usuario habla de lotes («vende dos lotes»), suma las acciones
   que quedan en esos lotes más antiguos; «vende todo» son todas las acciones que quedan.
@@ -42,9 +44,10 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['ticker', 'quantity', 'price', 'date', 'fee', 'expected_sell_fee'],
+      required: ['ticker', 'isin', 'quantity', 'price', 'date', 'fee', 'expected_sell_fee'],
       properties: {
         ticker: { type: 'string', description: 'Ticker de Yahoo Finance: AAPL, SAN.MC, ASML.AS…' },
+        isin: { ...nullableString, description: 'ISIN del valor, si el usuario lo da' },
         quantity: { ...nullableNumber, description: 'Acciones compradas; admite decimales' },
         price: { ...nullableNumber, description: 'Precio por acción' },
         date: { ...nullableString, description: 'AAAA-MM-DD' },
@@ -130,6 +133,7 @@ function context(data: PositionsFile): string {
     position_id: p.id,
     ticker: p.ticker,
     name: p.name,
+    isin: p.isin,
     currency: p.currency,
     open_lots_fifo: openLots(p).map((l) => ({
       lot_id: l.id, date: l.date, bought_shares: l.originalQuantity, remaining_shares: l.quantity,
@@ -156,8 +160,9 @@ function toProposal(name: string, input: Record<string, unknown>, data: Position
     case 'propose_buy': {
       const ticker = typeof input['ticker'] === 'string' ? input['ticker'].trim().toUpperCase() : ''
       if (!/^[A-Z0-9.\-=^]{1,20}$/.test(ticker)) return 'No he entendido el ticker.'
+      const isin = typeof input['isin'] === 'string' && isValidIsin(input['isin']) ? normalizeIsin(input['isin']) : null
       return {
-        kind: 'buy', ticker,
+        kind: 'buy', ticker, isin,
         quantity: numOrNull(input['quantity']), price: numOrNull(input['price']), date: dateOrNull(input['date']),
         fee: numOrNull(input['fee']), expectedSellFee: numOrNull(input['expected_sell_fee'])
       }

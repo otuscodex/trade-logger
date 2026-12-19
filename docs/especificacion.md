@@ -2,19 +2,20 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.25
+**Versión descrita:** 0.1.27
 
 ## Qué es
 
 App de escritorio para Windows para registrar compras y ventas de acciones, ETFs y criptomonedas, y
-ver cómo evoluciona cada posición. No hay vista de cartera total ni conversión de divisas.
+ver cómo evoluciona cada posición. Todo va en euros, como lo cobra y muestra el bróker,
+aunque el valor cotice en otra divisa. No hay vista de cartera total.
 
 ## Conceptos
 
 | Término | Definición |
 | --- | --- |
-| Valor | Lo que cotiza, identificado por ticker de Yahoo Finance (por ejemplo `SAN.MC`, `ASML.AS`, `AAPL`). |
-| Posición | Todo lo que se tiene de un valor. Una por ticker, en la divisa de su cotización. |
+| Valor | Lo que cotiza. Se identifica por su ISIN, si se conoce, y por el ticker de Yahoo Finance del que sale el precio (por ejemplo `SAN.MC`, `APC.DE`, `AAPL`). |
+| Posición | Todo lo que se tiene de un valor. Una por ISIN (o, sin ISIN, por ticker y bolsa), con todos los importes en euros. |
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
 | Historial | Registro de cada compra, venta, corrección, borrado y venta deshecha. |
@@ -39,8 +40,14 @@ ver cómo evoluciona cada posición. No hay vista de cartera total ni conversió
   su proporción de comisión de compra.
 - Resultado latente de un lote = valor actual de lo que queda − su comisión de venta prevista − su coste
   con comisión de compra (todo en proporción a lo que queda).
-- Tipo BCE: 1 si la divisa es EUR; si no, el de referencia del BCE del día (o el último anterior).
-  Puede quedar vacío y se puede editar.
+- Todo en euros: las posiciones nuevas son siempre en EUR y su tipo BCE es 1. Si el ticker cotiza en
+  otra divisa, el precio actual y el gráfico se pasan a euros con el cambio de Yahoo (par
+  `USDEUR=X`, etc.), igual que hace el bróker.
+- Posiciones antiguas en otra divisa (anteriores a la 0.1.27): siguen en su divisa, con el tipo de
+  referencia del BCE de cada compra y venta (o el último anterior), que puede quedar vacío y se puede
+  editar.
+- ISIN opcional, validado con su dígito de control. Una compra con el ISIN de una posición existente
+  va a esa posición aunque el ticker sea otro.
 
 ## Pantallas
 
@@ -66,7 +73,9 @@ hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia
 Actualizaciones: la app las busca al abrir y cada hora mientras está abierta, y las descarga en
 segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión se instala al cerrar.
 
-Formularios: nueva compra (con comprobación del ticker), venta, corrección de lote. Confirmaciones
+Formularios: nueva compra (ISIN con búsqueda en Yahoo de sus tickers, comprobación del ticker),
+editar valor (ticker, bolsa, nombre e ISIN; cambiar el ticker solo cambia de dónde sale el precio),
+venta, corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
 
 ## Gráfico de evolución
@@ -74,8 +83,10 @@ para borrar un lote y deshacer una venta.
 En el detalle de cada posición: cierre diario desde unos días antes de la primera compra (Yahoo,
 `chart` con intervalo diario), línea discontinua con el precio medio de lo abierto y marcas de cada
 compra (▲) y venta (▽) a su precio. Cruz y ficha al pasar el ratón. SVG propio, sin librería de
-gráficos. El histórico se guarda en memoria durante la sesión (una petición por ticker y día). Si la
-divisa del histórico no coincide con la de la posición, no se dibuja.
+gráficos. El histórico se guarda en memoria durante la sesión (una petición por ticker y día). Si el
+valor cotiza en otra divisa y la posición es en euros, cada cierre se pasa a euros con el cambio de
+Yahoo de ese día (o del último anterior). En una posición antigua en otra divisa, si no coincide con
+la del histórico, no se dibuja.
 
 ## Informe fiscal
 
@@ -121,7 +132,8 @@ modo oscuro.
   `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
-- Envía a Anthropic la frase, la fecha de hoy, las posiciones abiertas con sus lotes (acciones
+- Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.
+- Envía a Anthropic la frase, la fecha de hoy, las posiciones (ticker, nombre, ISIN) con sus lotes (acciones
   compradas y que quedan, precio, comisiones y si se pueden corregir) y las 5 últimas entradas del
   historial.
 - `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
@@ -141,7 +153,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 
 | Servicio | Para qué | Qué recibe |
 | --- | --- | --- |
-| Yahoo Finance (`yahoo-finance2`) | Cotizaciones, comprobación de tickers e histórico diario, unos 15 min de retraso | Tickers y, para el histórico, la fecha de inicio; visita anónima para su cookie |
+| Yahoo Finance (`yahoo-finance2`) | Cotizaciones, comprobación y búsqueda de tickers, cambio de divisa a euros e histórico diario, unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
 | Anthropic (`api.anthropic.com`) | Intérprete | Ver «Intérprete» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |

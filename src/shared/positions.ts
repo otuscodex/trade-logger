@@ -1,6 +1,8 @@
 // Modelo de datos. Lo comparten el proceso principal y la interfaz.
 //
-// - Posición: todo lo que se tiene de un valor (ticker + bolsa), en la divisa de su cotización.
+// - Posición: todo lo que se tiene de un valor (ticker + bolsa, y su ISIN si se conoce). Todo va en
+//   euros, como lo cobra y muestra el bróker; las posiciones anteriores a la 0.1.27 pueden estar en
+//   otra divisa y siguen funcionando igual.
 // - Lote: cada compra. Admite fracciones de acción (hasta 6 decimales).
 // - Venta: vende un número de acciones, que se sacan de los lotes más antiguos primero (FIFO),
 //   como pide el criterio fiscal español. Puede vaciar varios lotes y dejar el último a medias:
@@ -34,16 +36,17 @@ export interface Sale {
 
 export interface Position {
   id: string
-  ticker: string
+  ticker: string // símbolo de Yahoo Finance del que se toma el precio
   exchange: string
   name: string
-  currency: string
+  isin: string | null // código ISIN, como identifica el valor el bróker
+  currency: string // 'EUR' en las posiciones nuevas
   lots: Lot[]
   sales: Sale[]
   createdAt: string
 }
 
-export type HistoryKind = 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale'
+export type HistoryKind = 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale' | 'edit-position'
 
 export interface HistoryEntry {
   id: string
@@ -55,7 +58,7 @@ export interface HistoryEntry {
   summary: string
 }
 
-export const POSITIONS_SCHEMA_VERSION = 2
+export const POSITIONS_SCHEMA_VERSION = 3
 
 export interface PositionsFile {
   schemaVersion: typeof POSITIONS_SCHEMA_VERSION
@@ -67,7 +70,8 @@ export interface BuyInput {
   ticker: string
   exchange: string
   name: string
-  currency: string
+  isin?: string | null
+  currency?: string // se ignora: las posiciones nuevas son siempre en euros
   date: string
   quantity: number
   price: number
@@ -85,6 +89,13 @@ export interface SellInput {
   eurRate: number | null
 }
 
+export interface PositionPatch {
+  ticker?: string
+  exchange?: string
+  name?: string
+  isin?: string | null
+}
+
 export interface LotPatch {
   date?: string
   quantity?: number
@@ -95,6 +106,26 @@ export interface LotPatch {
 }
 
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'SEK', 'NOK', 'DKK', 'JPY', 'CAD', 'AUD', 'HKD'] as const
+
+// ISIN: 2 letras de país, 9 caracteres y un dígito de control (Luhn sobre las letras convertidas en números).
+export function normalizeIsin(raw: string): string {
+  return raw.replace(/\s/g, '').toUpperCase()
+}
+export function isValidIsin(raw: string): boolean {
+  const isin = normalizeIsin(raw)
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin)) return false
+  const digits = isin.replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55))
+  let sum = 0
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i])
+    if (i % 2 === 1) {
+      d *= 2
+      if (d > 9) d -= 9
+    }
+    sum += d
+  }
+  return sum % 10 === 0
+}
 
 // Cantidades: hasta 6 decimales. Se redondea tras cada suma o resta para no arrastrar errores de coma flotante.
 export const QUANTITY_DECIMALS = 6
@@ -219,17 +250,33 @@ export function lastSale(position: Position): Sale | undefined {
   return position.sales.reduce<Sale | undefined>((last, s) => (!last || s.date >= last.date ? s : last), undefined)
 }
 
-// --- Formato antiguo (schemaVersion 1) ---
+// --- Formatos antiguos ---
+// Cada versión se convierte a la siguiente hasta llegar a la actual. Las conversiones solo añaden
+// datos; la forma final se comprueba después, en el proceso principal.
+
+// Formato 2 (0.1.25-0.1.26): las posiciones no tenían ISIN.
+type PositionV2 = Omit<Position, 'isin'>
+export interface PositionsFileV2 { schemaVersion: 2; positions: PositionV2[]; history: HistoryEntry[] }
+
+export function migratePositionsV2(old: PositionsFileV2): PositionsFile {
+  return {
+    schemaVersion: POSITIONS_SCHEMA_VERSION,
+    history: old.history ?? [],
+    positions: old.positions.map((p) => ({ ...p, isin: null }))
+  }
+}
+
+// --- Formato 1 ---
 // Hasta la 0.1.24 solo había acciones enteras y cada venta cerraba lotes completos:
 // el lote llevaba `saleId` y la venta `lotIds`. Se convierte a partes de lote completo.
 interface LotV1 extends Lot { saleId?: string }
 interface SaleV1 extends Omit<Sale, 'quantity' | 'parts'> { lotIds: string[] }
-interface PositionV1 extends Omit<Position, 'lots' | 'sales'> { lots: LotV1[]; sales: SaleV1[] }
+interface PositionV1 extends Omit<PositionV2, 'lots' | 'sales'> { lots: LotV1[]; sales: SaleV1[] }
 export interface PositionsFileV1 { schemaVersion: 1; positions: PositionV1[]; history: HistoryEntry[] }
 
-export function migratePositionsV1(old: PositionsFileV1): PositionsFile {
+export function migratePositionsV1(old: PositionsFileV1): PositionsFileV2 {
   return {
-    schemaVersion: POSITIONS_SCHEMA_VERSION,
+    schemaVersion: 2,
     history: old.history ?? [],
     positions: old.positions.map((p) => {
       const lots: Lot[] = p.lots.map(({ saleId: _sold, ...lot }) => lot)

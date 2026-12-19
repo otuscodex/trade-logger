@@ -4,6 +4,7 @@ export type Proposal =
   | {
       kind: 'buy'
       ticker: string
+      isin: string | null
       quantity: number | null
       price: number | null
       date: string | null

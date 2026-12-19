@@ -91,7 +91,7 @@ export default function Settings({ settings, onChange, onRestored }: { settings:
         <ul className="settings-facts muted small">
           <li><ShieldCheck size={14} /> Se guarda en el Administrador de credenciales de Windows, cifrada con tu usuario. Nunca en ficheros ni en la carpeta de datos.</li>
           <li><ShieldCheck size={14} /> Solo el proceso interno de la app la lee; la interfaz nunca la ve completa.</li>
-          <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones abiertas (tickers, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
+          <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones (tickers, ISIN, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
         </ul>
       </Card>
 

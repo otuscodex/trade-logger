@@ -7,10 +7,10 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 2` |
+| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 3` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
-| `positions.json.v1-…` | Carpeta de datos | El fichero en formato 1, guardado tal cual antes de convertirlo al 2 | `schemaVersion: 1` |
+| `positions.json.vN-…` | Carpeta de datos | El fichero en un formato antiguo N, guardado tal cual antes de convertirlo al actual | `schemaVersion: N` |
 | `prices-cache.json` | Carpeta de datos | Última cotización conocida de cada ticker | Sin versión |
 | `settings.json` | Carpeta de datos | Ajustes de la app | `schemaVersion: 1` |
 | `config.json` | `%APPDATA%\Trade Logger` (o `Trade Logger Beta`) | Solo la ruta de la carpeta de datos | Sin versión |
@@ -22,7 +22,7 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 2
+├── schemaVersion: 3
 ├── positions: Position[]
 │   ├── lots: Lot[]          (cada compra)
 │   └── sales: Sale[]        (cada venta)
@@ -38,7 +38,8 @@ PositionsFile
 | `ticker` | texto | Símbolo de Yahoo Finance, en mayúsculas (`SAN.MC`, `AAPL`) |
 | `exchange` | texto | Bolsa, tal como la da Yahoo |
 | `name` | texto | Nombre del valor |
-| `currency` | texto | Divisa ISO de 3 letras (`EUR`, `USD`); todos los importes de la posición van en ella |
+| `isin` | texto o `null` | Código ISIN en mayúsculas (`US0378331005`), validado con su dígito de control |
+| `currency` | texto | Divisa ISO de 3 letras; todos los importes de la posición van en ella. Siempre `EUR` en las posiciones nuevas; otra solo en las anteriores a la 0.1.27 |
 | `lots` | `Lot[]` | Lotes, abiertos y vendidos |
 | `sales` | `Sale[]` | Ventas, en orden cronológico |
 | `createdAt` | fecha y hora ISO | Cuándo se creó la posición |
@@ -53,7 +54,7 @@ PositionsFile
 | `price` | número > 0 | Precio por acción |
 | `fee` | número ≥ 0 | Comisión de compra |
 | `expectedSellFee` | número ≥ 0 | Comisión de venta prevista, para estimar el resultado |
-| `eurRate` | número o `null` | Tipo BCE del día: 1 EUR = `eurRate` unidades de la divisa (1 si es EUR) |
+| `eurRate` | número o `null` | Tipo BCE del día: 1 EUR = `eurRate` unidades de la divisa (siempre 1 en euros) |
 
 Lo que queda abierto de un lote no se guarda: es `quantity` menos lo que suman las partes de todas
 las ventas que apuntan a él. Un lote está **abierto** si le queda algo, y **tocado** si alguna venta
@@ -84,7 +85,7 @@ saca acciones de él.
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale` | Tipo de operación |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position` | Tipo de operación |
 | `positionId` | texto | Posición afectada |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
@@ -104,10 +105,15 @@ saca acciones de él.
 | --- | --- | --- |
 | 1 | 0.1.0 | Solo acciones enteras. El lote vendido llevaba `saleId` y la venta `lotIds` (lotes completos). |
 | 2 | 0.1.25 | Fracciones de acción y ventas por número de acciones con `quantity` y `parts`. |
+| 3 | 0.1.27 | `isin` en cada posición. |
 
-Al abrir un fichero en formato 1, la app lo copia tal cual a `positions.json.v1-<fecha y hora>`, lo
-convierte (cada lote de `lotIds` pasa a ser una parte con todas sus acciones; se quita `saleId`) y lo
-guarda en formato 2. Una versión más nueva que la app no se abre.
+Al abrir un fichero en un formato antiguo, la app lo copia tal cual a
+`positions.json.v<N>-<fecha y hora>`, lo convierte paso a paso hasta el actual y lo guarda. Cada paso
+se comprueba en la forma de su versión:
+- 1 → 2: cada lote de `lotIds` pasa a ser una parte con todas sus acciones; se quita `saleId`.
+- 2 → 3: `isin: null` en cada posición.
+
+Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.
 
 ## `prices-cache.json`
@@ -119,7 +125,8 @@ Objeto cuyas claves son los tickers en mayúsculas y cuyos valores son `PriceQuo
 | `symbol` | texto | Ticker |
 | `name`, `exchange`, `quoteType` | texto | Datos del valor según Yahoo |
 | `currency` | texto | Divisa ya normalizada (peniques `GBp` → `GBP`, dividiendo el precio entre 100) |
-| `price` | número | Último precio |
+| `price` | número | Último precio, en `currency` |
+| `eurPrice` | número o `null` | El precio en euros (igual a `price` si es EUR; si no, con el cambio de Yahoo del momento). Falta en las entradas anteriores a la 0.1.27 |
 | `marketTime` | fecha y hora ISO o `null` | Hora de la cotización |
 | `fetchedAt` | fecha y hora ISO | Cuándo la descargó la app |
 

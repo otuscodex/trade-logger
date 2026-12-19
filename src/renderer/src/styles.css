@@ -300,6 +300,9 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
   background: var(--success-bg); border: 1px solid var(--success-border); font-size: 13px;
 }
 
+.matches { background: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.matches ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+
 /* Intérprete */
 .assistant {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 12px;
