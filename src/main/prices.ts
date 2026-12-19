@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import YahooFinance from 'yahoo-finance2'
 import { getPaths } from './workspace'
-import type { PriceQuote, PricesState, RateResult } from '../shared/prices'
+import type { PriceQuote, PricesState, RateResult, SearchResult, SecurityMatch } from '../shared/prices'
 import type { HistoryPoint, HistoryResult } from '../shared/history'
 
 // Precios aproximados (con unos 15 minutos de retraso) desde Yahoo Finance, y tipos de
@@ -68,16 +68,39 @@ function toQuote(q: Record<string, unknown>): PriceQuote | null {
 
 let lastError: string | null = null
 
+// Cambio a euros de Yahoo (par «USDEUR=X»: euros por cada unidad de la divisa). Como el bróker
+// muestra los valores ya convertidos, la app hace lo mismo con los que no cotizan en euros.
+async function eurRates(currencies: string[]): Promise<Record<string, number>> {
+  const wanted = [...new Set(currencies.filter((c) => /^[A-Z]{3}$/.test(c) && c !== 'EUR'))]
+  const out: Record<string, number> = {}
+  if (wanted.length === 0) return out
+  try {
+    const results = await yf.quote(wanted.map((c) => `${c}EUR=X`), { return: 'array' }, { validateResult: false })
+    for (const r of results as unknown as Record<string, unknown>[]) {
+      const symbol = String(r['symbol'] ?? '')
+      const rate = r['regularMarketPrice']
+      if (/^[A-Z]{3}EUR=X$/.test(symbol) && typeof rate === 'number' && rate > 0) out[symbol.slice(0, 3)] = rate
+    }
+  } catch (err) {
+    console.error('[fx]', err)
+  }
+  return out
+}
+
+async function withEurPrices(quotes: PriceQuote[]): Promise<void> {
+  const rates = await eurRates(quotes.map((q) => q.currency))
+  for (const q of quotes) q.eurPrice = q.currency === 'EUR' ? q.price : rates[q.currency] ? q.price * rates[q.currency] : null
+}
+
 async function refresh(symbols: string[]): Promise<PricesState> {
   const cache = readCache()
   const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, 200)
   if (wanted.length > 0) {
     try {
       const results = await yf.quote(wanted, { return: 'array' }, { validateResult: false })
-      for (const r of results as unknown as Record<string, unknown>[]) {
-        const q = toQuote(r)
-        if (q) cache[q.symbol.toUpperCase()] = q
-      }
+      const fresh = (results as unknown as Record<string, unknown>[]).map(toQuote).filter((q): q is PriceQuote => q !== null)
+      await withEurPrices(fresh)
+      for (const q of fresh) cache[q.symbol.toUpperCase()] = q
       writeCache(cache)
       lastError = null
     } catch (err) {
@@ -95,7 +118,8 @@ async function lookup(symbol: string): Promise<{ ok: true; quote: PriceQuote } |
   try {
     const result = (await yf.quote(s, {}, { validateResult: false })) as unknown as Record<string, unknown> | undefined
     const q = result ? toQuote(result) : null
-    if (!q) return { ok: false, error: `No encuentro «${s}». Para bolsas fuera de EE. UU. usa el sufijo de Yahoo (por ejemplo, SAN.MC para Madrid).` }
+    if (!q) return { ok: false, error: `No encuentro «${s}». Para bolsas fuera de EE. UU. usa el sufijo de Yahoo (por ejemplo, SAN.MC para Madrid), o busca por ISIN.` }
+    await withEurPrices([q])
     const cache = readCache()
     cache[q.symbol.toUpperCase()] = q
     writeCache(cache)
@@ -106,37 +130,83 @@ async function lookup(symbol: string): Promise<{ ok: true; quote: PriceQuote } |
   }
 }
 
+// Busca valores por ISIN o por nombre. Devuelve acciones, ETFs y fondos, sin noticias.
+async function search(query: string): Promise<SearchResult> {
+  const q = typeof query === 'string' ? query.trim() : ''
+  if (q.length < 2 || q.length > 40) return { ok: false, error: 'Escribe un ISIN o un nombre.' }
+  try {
+    const r = (await yf.search(q, { quotesCount: 12, newsCount: 0 }, { validateResult: false })) as unknown as {
+      quotes?: Record<string, unknown>[]
+    }
+    const matches: SecurityMatch[] = (r?.quotes ?? [])
+      .filter((x) => x['isYahooFinance'] !== false && typeof x['symbol'] === 'string')
+      .filter((x) => ['EQUITY', 'ETF', 'MUTUALFUND'].includes(String(x['quoteType'] ?? '')))
+      .map((x) => ({
+        symbol: String(x['symbol']),
+        name: String(x['longname'] ?? x['shortname'] ?? ''),
+        exchange: String(x['exchDisp'] ?? x['exchange'] ?? ''),
+        quoteType: String(x['quoteType'] ?? '')
+      }))
+    if (matches.length === 0) return { ok: false, error: `Yahoo no encuentra «${q}». Prueba con el nombre o escribe el ticker.` }
+    return { ok: true, matches }
+  } catch (err) {
+    console.error('[search]', err)
+    return { ok: false, error: 'No se pudo buscar. Revisa la conexión.' }
+  }
+}
+
 // --- Histórico para el gráfico de evolución ---
 
 // En memoria durante la sesión: se pide como mucho una vez por ticker, fecha de inicio y día.
 const historyCache = new Map<string, HistoryResult>()
 
-async function history(symbol: string, from: string): Promise<HistoryResult> {
+type ChartResult = { meta?: { currency?: string }; quotes?: { date: Date | string; close: number | null }[] }
+
+async function chart(symbol: string, start: Date): Promise<ChartResult> {
+  return (await yf.chart(symbol, { period1: start, interval: '1d', return: 'array' }, { validateResult: false })) as unknown as ChartResult
+}
+
+const closes = (r: ChartResult, factor = 1): HistoryPoint[] =>
+  (r?.quotes ?? [])
+    .filter((q) => typeof q.close === 'number' && Number.isFinite(q.close))
+    .map((q) => ({ date: new Date(q.date).toISOString().slice(0, 10), close: (q.close as number) / factor }))
+
+// Cierres diarios en la divisa pedida. Si el valor cotiza en otra y se piden euros, cada cierre se
+// pasa a euros con el cambio de Yahoo de ese día (o del último día anterior con dato).
+async function history(symbol: string, from: string, target = 'EUR'): Promise<HistoryResult> {
   const s = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
+  const want = typeof target === 'string' && /^[A-Z]{3}$/.test(target) ? target : 'EUR'
   if (!/^[A-Z0-9.\-=^]{1,20}$/.test(s) || typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
     return { ok: false, error: 'Datos no válidos.' }
   }
-  const key = `${s}:${from}:${new Date().toISOString().slice(0, 10)}`
+  const key = `${s}:${from}:${want}:${new Date().toISOString().slice(0, 10)}`
   const cached = historyCache.get(key)
   if (cached) return cached
   try {
     // Un par de días antes de la primera compra, para que la línea empiece en ella.
     const start = new Date(`${from}T00:00:00Z`)
     start.setUTCDate(start.getUTCDate() - 3)
-    const r = (await yf.chart(s, { period1: start, interval: '1d', return: 'array' }, { validateResult: false })) as unknown as {
-      meta?: { currency?: string }
-      quotes?: { date: Date | string; close: number | null }[]
-    }
+    const r = await chart(s, start)
     const raw = r?.meta?.currency ?? ''
     const sub = SUBUNITS[raw]
-    const points: HistoryPoint[] = (r?.quotes ?? [])
-      .filter((q) => typeof q.close === 'number' && Number.isFinite(q.close))
-      .map((q) => ({
-        date: new Date(q.date).toISOString().slice(0, 10),
-        close: sub ? (q.close as number) / sub.factor : (q.close as number)
-      }))
+    const currency = sub ? sub.currency : raw.toUpperCase()
+    let points = closes(r, sub ? sub.factor : 1)
     if (points.length === 0) return { ok: false, error: 'Yahoo no tiene histórico para este valor.' }
-    const result: HistoryResult = { ok: true, currency: sub ? sub.currency : raw.toUpperCase(), points }
+    if (currency !== want) {
+      if (want !== 'EUR' || !/^[A-Z]{3}$/.test(currency)) return { ok: true, currency, points }
+      // El cambio se pide unos días antes, para tener dato también el primer día.
+      const fxStart = new Date(start)
+      fxStart.setUTCDate(fxStart.getUTCDate() - 7)
+      const fx = closes(await chart(`${currency}EUR=X`, fxStart))
+      if (fx.length === 0) return { ok: true, currency, points }
+      let i = 0
+      let rate: number | null = null
+      points = points.flatMap((p) => {
+        while (i < fx.length && fx[i].date <= p.date) rate = fx[i++].close
+        return rate ? [{ date: p.date, close: p.close * rate }] : []
+      })
+    }
+    const result: HistoryResult = { ok: true, currency: want, points }
     historyCache.set(key, result)
     return result
   } catch (err) {
@@ -198,6 +268,7 @@ export function registerPricesIpc(): void {
   ipcMain.handle('prices:get', () => ({ quotes: readCache(), error: lastError }) satisfies PricesState)
   ipcMain.handle('prices:refresh', (_e, symbols: unknown) => refresh(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
   ipcMain.handle('prices:lookup', (_e, symbol: string) => lookup(symbol))
-  ipcMain.handle('prices:history', (_e, symbol: string, from: string) => history(symbol, from))
+  ipcMain.handle('prices:history', (_e, symbol: string, from: string, target: string) => history(symbol, from, target))
+  ipcMain.handle('prices:search', (_e, query: string) => search(query))
   ipcMain.handle('fx:ecb', (_e, currency: string, date: string) => ecbRate(currency, date))
 }

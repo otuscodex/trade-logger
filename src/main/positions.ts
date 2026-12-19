@@ -5,9 +5,12 @@ import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } fro
 import { getPaths } from './workspace'
 import {
   isTouched,
+  isValidIsin,
   isValidQuantity,
   lastSale,
   migratePositionsV1,
+  migratePositionsV2,
+  normalizeIsin,
   planSale,
   POSITIONS_SCHEMA_VERSION,
   roundQuantity,
@@ -18,7 +21,9 @@ import {
   type LotPatch,
   type Position,
   type PositionsFile,
+  type PositionPatch,
   type PositionsFileV1,
+  type PositionsFileV2,
   type Sale,
   type SellInput
 } from '../shared/positions'
@@ -38,11 +43,11 @@ function load(): PositionsFile {
   const file = dataFile()
   if (!existsSync(file)) return { schemaVersion: POSITIONS_SCHEMA_VERSION, positions: [], history: [] }
   const raw = JSON.parse(readFileSync(file, 'utf8')) as { schemaVersion?: unknown }
-  if (raw.schemaVersion === 1) {
+  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion < POSITIONS_SCHEMA_VERSION) {
     // Formato antiguo: se guarda tal cual al lado y se convierte una sola vez.
-    if (!isPositionsFileV1(raw)) throw new UserError('El fichero de posiciones está dañado.')
-    copyFileSync(file, `${file}.v1-${new Date().toISOString().replace(/[:.]/g, '-')}`)
-    const migrated = migratePositionsV1(raw)
+    const migrated = parsePositionsFile(raw)
+    if (!migrated) throw new UserError('El fichero de posiciones está dañado.')
+    copyFileSync(file, `${file}.v${raw.schemaVersion}-${new Date().toISOString().replace(/[:.]/g, '-')}`)
     save(migrated)
     return migrated
   }
@@ -125,10 +130,20 @@ function date(value: unknown): string {
   return value
 }
 
-function currency(value: unknown): string {
-  const v = text(value, 'la divisa', 3).toUpperCase()
-  if (!/^[A-Z]{3}$/.test(v)) throw new UserError('Divisa no válida.')
+// ISIN opcional: vacío es null; si se escribe, tiene que ser válido.
+function isin(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') throw new UserError('El ISIN no es válido.')
+  const v = normalizeIsin(value)
+  if (!v) return null
+  if (!isValidIsin(v)) throw new UserError(`«${v}» no es un ISIN válido (2 letras, 9 caracteres y un dígito de control).`)
   return v
+}
+
+function tickerText(value: unknown): string {
+  const t = text(value, 'el ticker', 20).toUpperCase()
+  if (!/^[A-Z0-9.\-=^]{1,20}$/.test(t)) throw new UserError('Ticker no válido.')
+  return t
 }
 
 function findPosition(data: PositionsFile, id: unknown): Position {
@@ -161,17 +176,19 @@ const money = (n: number, c: string): string =>
 // --- Operaciones ---
 
 function buy(input: BuyInput): PositionsFile {
-  const ticker = text(input.ticker, 'el ticker', 20).toUpperCase()
-  if (!ticker) throw new UserError('Falta el ticker.')
+  const ticker = tickerText(input.ticker)
   const exchange = text(input.exchange ?? '', 'la bolsa', 40)
-  const cur = currency(input.currency)
+  const code = isin(input.isin)
   const data = load()
-  let position = data.positions.find(
-    (p) => p.ticker === ticker && p.exchange.toLowerCase() === exchange.toLowerCase()
-  )
-  if (position && position.currency !== cur) {
-    throw new UserError(`${ticker} ya está registrado en ${position.currency}. Usa la misma divisa o indica otra bolsa.`)
+  // El mismo valor es la misma posición: por ISIN si se conoce y, si no, por ticker y bolsa.
+  let position =
+    (code ? data.positions.find((p) => p.isin === code) : undefined) ??
+    data.positions.find((p) => p.ticker === ticker && p.exchange.toLowerCase() === exchange.toLowerCase())
+  if (position && code && position.isin && position.isin !== code) {
+    throw new UserError(`${ticker} ya está registrado con el ISIN ${position.isin}.`)
   }
+  // Todo va en euros. Solo una posición antigua en otra divisa sigue en la suya.
+  const cur = position?.currency ?? 'EUR'
   const lot: Lot = {
     id: randomUUID(),
     date: date(input.date),
@@ -183,12 +200,14 @@ function buy(input: BuyInput): PositionsFile {
   }
   if (position) {
     assertFifoDate(position, lot.date)
+    if (code && !position.isin) position.isin = code
   } else {
     position = {
       id: randomUUID(),
       ticker,
       exchange,
       name: text(input.name ?? '', 'el nombre', 80),
+      isin: code,
       currency: cur,
       lots: [],
       sales: [],
@@ -297,6 +316,46 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
   return data
 }
 
+// Corrige los datos del valor: ticker de donde sale el precio, bolsa, nombre e ISIN.
+function updatePosition(positionId: string, patch: PositionPatch): PositionsFile {
+  const data = load()
+  const position = findPosition(data, positionId)
+  const changes: string[] = []
+  const nextTicker = patch.ticker !== undefined ? tickerText(patch.ticker) : position.ticker
+  const nextExchange = patch.exchange !== undefined ? text(patch.exchange, 'la bolsa', 40) : position.exchange
+  if (nextTicker !== position.ticker || nextExchange !== position.exchange) {
+    const clash = data.positions.find(
+      (p) => p.id !== position.id && p.ticker === nextTicker && p.exchange.toLowerCase() === nextExchange.toLowerCase()
+    )
+    if (clash) throw new UserError(`Ya hay otra posición con ${nextTicker}.`)
+    if (nextTicker !== position.ticker) changes.push(`ticker ${position.ticker} → ${nextTicker}`)
+    if (nextExchange !== position.exchange) changes.push(`bolsa ${position.exchange || '—'} → ${nextExchange || '—'}`)
+    position.ticker = nextTicker
+    position.exchange = nextExchange
+  }
+  if (patch.name !== undefined) {
+    const n = text(patch.name, 'el nombre', 80)
+    if (n !== position.name) {
+      changes.push(`nombre «${position.name}» → «${n}»`)
+      position.name = n
+    }
+  }
+  if (patch.isin !== undefined) {
+    const code = isin(patch.isin)
+    if (code !== position.isin) {
+      if (code && data.positions.some((p) => p.id !== position.id && p.isin === code)) {
+        throw new UserError(`Ya hay otra posición con el ISIN ${code}.`)
+      }
+      changes.push(`ISIN ${position.isin ?? '—'} → ${code ?? '—'}`)
+      position.isin = code
+    }
+  }
+  if (changes.length === 0) return data
+  log(data, position, 'edit-position', `Corrección del valor: ${changes.join(', ')}.`)
+  save(data)
+  return data
+}
+
 function deleteLot(positionId: string, lotId: string): PositionsFile {
   const data = load()
   const position = findPosition(data, positionId)
@@ -332,11 +391,16 @@ const str = (v: unknown): boolean => typeof v === 'string'
 const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v)
 const rate = (v: unknown): boolean => v === null || num(v)
 
-function baseShape(f: { positions?: unknown; history?: unknown }, lotOk: (l: any) => boolean, saleOk: (s: any) => boolean): boolean {
+function baseShape(
+  f: { positions?: unknown; history?: unknown },
+  lotOk: (l: any) => boolean,
+  saleOk: (s: any) => boolean,
+  positionOk: (p: any) => boolean = () => true
+): boolean {
   return (
     Array.isArray(f.positions) && Array.isArray(f.history) &&
     (f.positions as any[]).every((p) =>
-      !!p && str(p.id) && str(p.ticker) && str(p.currency) && Array.isArray(p.lots) && Array.isArray(p.sales) &&
+      !!p && str(p.id) && str(p.ticker) && str(p.currency) && Array.isArray(p.lots) && Array.isArray(p.sales) && positionOk(p) &&
       p.lots.every((l: any) => !!l && str(l.id) && str(l.date) && num(l.quantity) && l.quantity > 0 && num(l.price) && num(l.fee) && num(l.expectedSellFee) && rate(l.eurRate) && lotOk(l)) &&
       p.sales.every((s: any) => !!s && str(s.id) && str(s.date) && num(s.price) && num(s.fee) && rate(s.eurRate) && saleOk(s))
     ) &&
@@ -350,19 +414,28 @@ function isPositionsFileV1(x: unknown): x is PositionsFileV1 {
     baseShape(f, (l) => Number.isInteger(l.quantity), (s) => Array.isArray(s.lotIds) && s.lotIds.every(str))
 }
 
+const saleV2 = (s: any): boolean =>
+  num(s.quantity) && s.quantity > 0 && Array.isArray(s.parts) &&
+  s.parts.every((part: any) => !!part && str(part.lotId) && num(part.quantity) && part.quantity > 0)
+
+function isPositionsFileV2(x: unknown): x is PositionsFileV2 {
+  const f = x as PositionsFileV2
+  return !!f && f.schemaVersion === 2 && baseShape(f, () => true, saleV2)
+}
+
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile
   return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
-    baseShape(f, () => true, (s) =>
-      num(s.quantity) && s.quantity > 0 && Array.isArray(s.parts) &&
-      s.parts.every((part: any) => !!part && str(part.lotId) && num(part.quantity) && part.quantity > 0))
+    baseShape(f, () => true, saleV2, (p) => p.isin === null || str(p.isin))
 }
 
-// Valida una copia (formato actual o antiguo) y la devuelve en el formato actual, o null si no vale.
+// Valida un fichero (formato actual o antiguo) y lo devuelve en el formato actual, o null si no vale.
+// Cada formato antiguo se comprueba en su forma y se convierte al siguiente.
 export function parsePositionsFile(x: unknown): PositionsFile | null {
-  if (isPositionsFile(x)) return x
-  if (isPositionsFileV1(x)) return migratePositionsV1(x)
-  return null
+  let f: unknown = x
+  if (isPositionsFileV1(f)) f = migratePositionsV1(f)
+  if (isPositionsFileV2(f)) f = migratePositionsV2(f)
+  return isPositionsFile(f) ? f : null
 }
 
 // Sustituye positions.json por el de una copia, guardando antes el actual al lado.
@@ -384,6 +457,9 @@ export function registerPositionsIpc(): void {
   ipcMain.handle('positions:undo-sale', (_e, positionId: string) => run(() => undoLastSale(positionId)))
   ipcMain.handle('positions:update-lot', (_e, positionId: string, lotId: string, patch: LotPatch) =>
     run(() => updateLot(positionId, lotId, patch ?? {}))
+  )
+  ipcMain.handle('positions:update-position', (_e, positionId: string, patch: PositionPatch) =>
+    run(() => updatePosition(positionId, patch ?? {}))
   )
   ipcMain.handle('positions:delete-lot', (_e, positionId: string, lotId: string) =>
     run(() => deleteLot(positionId, lotId))

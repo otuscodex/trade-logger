@@ -17,13 +17,13 @@ const num = (n: number | null): string =>
 function toCsv(data: PositionsFile): string {
   const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const rows: string[][] = [[
-    'Tipo', 'Fecha', 'Ticker', 'Nombre', 'Bolsa', 'Divisa', 'Acciones', 'Precio', 'Comisión',
+    'Tipo', 'Fecha', 'Ticker', 'Nombre', 'ISIN', 'Bolsa', 'Divisa', 'Acciones', 'Precio', 'Comisión',
     'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Vendidas', 'Quedan', 'Lotes de la venta'
   ]]
   for (const p of data.positions) {
     for (const l of lotsInFifoOrder(p)) {
       const sold = soldQuantity(p, l.id)
-      rows.push(['Compra', dmy(l.date), p.ticker, p.name, p.exchange, p.currency, num(l.quantity), num(l.price), num(l.fee),
+      rows.push(['Compra', dmy(l.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, num(l.quantity), num(l.price), num(l.fee),
         num(l.expectedSellFee), num(l.eurRate), l.id, num(sold), num(roundQuantity(l.quantity - sold)), ''])
     }
     for (const s of [...p.sales].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -33,7 +33,7 @@ function toCsv(data: PositionsFile): string {
           return `${lot ? dmy(lot.date) : part.lotId} × ${num(part.quantity)}`
         })
         .join(', ')
-      rows.push(['Venta', dmy(s.date), p.ticker, p.name, p.exchange, p.currency, num(s.quantity), num(s.price), num(s.fee),
+      rows.push(['Venta', dmy(s.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, num(s.quantity), num(s.price), num(s.fee),
         '', num(s.eurRate), '', '', '', from])
     }
   }
