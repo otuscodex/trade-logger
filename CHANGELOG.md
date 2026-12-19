@@ -9,6 +9,9 @@ Ya disponible en Trade Logger Beta.
 - **Todo en euros.** Las compras se anotan en euros, como te las cobra el bróker, aunque el valor
   cotice en dólares. El precio actual y el gráfico se pasan a euros solos. Tus posiciones antiguas
   en otra divisa siguen igual.
+- **Dividendos.** Registra cada cobro con su bruto y sus retenciones (en origen y española); el
+  neto se calcula solo. Si solo sabes lo que cobraste, apúntalo y completa el bruto más adelante.
+  Funciona también en posiciones ya vendidas y con el intérprete («NVIDIA me ha pagado 1,18 €»).
 - **Comisión por defecto.** En Ajustes indicas la comisión por orden de tu bróker y se propone en
   cada compra y venta. Puedes cambiarla en cada una, por ejemplo a 0 € en un plan de ahorro.
 - **ISIN.** Puedes indicar el ISIN de cada valor y buscar con él su ticker. También puedes editar el

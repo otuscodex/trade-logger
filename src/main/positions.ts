@@ -10,12 +10,15 @@ import {
   lastSale,
   migratePositionsV1,
   migratePositionsV2,
+  migratePositionsV3,
   normalizeIsin,
   planSale,
   POSITIONS_SCHEMA_VERSION,
   roundQuantity,
   saleResult,
   type BuyInput,
+  type Dividend,
+  type DividendInput,
   type HistoryKind,
   type Lot,
   type LotPatch,
@@ -24,6 +27,7 @@ import {
   type PositionPatch,
   type PositionsFileV1,
   type PositionsFileV2,
+  type PositionsFileV3,
   type Sale,
   type SellInput
 } from '../shared/positions'
@@ -211,6 +215,7 @@ function buy(input: BuyInput): PositionsFile {
       currency: cur,
       lots: [],
       sales: [],
+      dividends: [],
       createdAt: new Date().toISOString()
     }
     data.positions.push(position)
@@ -316,6 +321,74 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
   return data
 }
 
+// --- Dividendos ---
+
+const round2 = (n: number): number => Math.round(n * 100) / 100
+
+function amount(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new UserError(`${field} no puede ser negativa.`)
+  return round2(value)
+}
+
+// Con bruto, el neto es bruto − retenciones. Sin bruto, solo se conoce el neto y las retenciones son 0.
+function dividendFields(position: Position, input: DividendInput): Omit<Dividend, 'id'> {
+  const d = date(input.date)
+  const first = position.lots.map((l) => l.date).sort()[0]
+  if (!first || d < first) throw new UserError(`El dividendo no puede ser anterior a la primera compra (${fmt(first ?? d)}).`)
+  if (input.gross === null || input.gross === undefined) {
+    const net = round2(positiveNumber(input.net, 'El neto'))
+    return { date: d, gross: null, withholdingOrigin: 0, withholdingSpain: 0, net }
+  }
+  const gross = round2(positiveNumber(input.gross, 'El bruto'))
+  const origin = amount(input.withholdingOrigin ?? 0, 'La retención en origen')
+  const spain = amount(input.withholdingSpain ?? 0, 'La retención española')
+  const net = round2(gross - origin - spain)
+  if (net < 0) throw new UserError('Las retenciones no pueden superar el bruto.')
+  return { date: d, gross, withholdingOrigin: origin, withholdingSpain: spain, net }
+}
+
+function dividendText(d: Omit<Dividend, 'id'>, cur: string): string {
+  return d.gross === null
+    ? `${money(d.net, cur)} netos (bruto pendiente) el ${fmt(d.date)}`
+    : `${money(d.gross, cur)} brutos (retención en origen ${money(d.withholdingOrigin, cur)}, española ` +
+        `${money(d.withholdingSpain, cur)}, neto ${money(d.net, cur)}) el ${fmt(d.date)}`
+}
+
+function addDividend(input: DividendInput): PositionsFile {
+  const data = load()
+  const position = findPosition(data, input?.positionId)
+  const fields = dividendFields(position, input)
+  position.dividends.push({ id: randomUUID(), ...fields })
+  position.dividends.sort((a, b) => a.date.localeCompare(b.date))
+  log(data, position, 'dividend', `Dividendo de ${dividendText(fields, position.currency)}.`)
+  save(data)
+  return data
+}
+
+function updateDividend(dividendId: string, input: DividendInput): PositionsFile {
+  const data = load()
+  const position = findPosition(data, input?.positionId)
+  const dividend = position.dividends.find((d) => d.id === dividendId)
+  if (!dividend) throw new UserError('No encuentro ese dividendo.')
+  const fields = dividendFields(position, input)
+  Object.assign(dividend, fields)
+  position.dividends.sort((a, b) => a.date.localeCompare(b.date))
+  log(data, position, 'edit-dividend', `Corrección del dividendo: ${dividendText(fields, position.currency)}.`)
+  save(data)
+  return data
+}
+
+function deleteDividend(positionId: string, dividendId: string): PositionsFile {
+  const data = load()
+  const position = findPosition(data, positionId)
+  const dividend = position.dividends.find((d) => d.id === dividendId)
+  if (!dividend) throw new UserError('No encuentro ese dividendo.')
+  position.dividends = position.dividends.filter((d) => d.id !== dividendId)
+  log(data, position, 'delete-dividend', `Se borró el dividendo de ${dividendText(dividend, position.currency)}.`)
+  save(data)
+  return data
+}
+
 // Corrige los datos del valor: ticker de donde sale el precio, bolsa, nombre e ISIN.
 function updatePosition(positionId: string, patch: PositionPatch): PositionsFile {
   const data = load()
@@ -362,6 +435,9 @@ function deleteLot(positionId: string, lotId: string): PositionsFile {
   const lot = position.lots.find((l) => l.id === lotId)
   if (!lot) throw new UserError('No encuentro ese lote.')
   if (isTouched(position, lot.id)) throw new UserError('Ya se han vendido acciones de este lote. Deshaz antes la venta.')
+  if (position.lots.length === 1 && position.dividends.length > 0) {
+    throw new UserError('Es el único lote y la posición tiene dividendos. Borra antes los dividendos.')
+  }
   position.lots = position.lots.filter((l) => l.id !== lotId)
   log(data, position, 'delete-lot',
     `Se borró el lote del ${fmt(lot.date)} de ${sharesText(lot.quantity)} a ${money(lot.price, position.currency)}.`)
@@ -423,10 +499,21 @@ function isPositionsFileV2(x: unknown): x is PositionsFileV2 {
   return !!f && f.schemaVersion === 2 && baseShape(f, () => true, saleV2)
 }
 
+const isinV3 = (p: any): boolean => p.isin === null || str(p.isin)
+
+function isPositionsFileV3(x: unknown): x is PositionsFileV3 {
+  const f = x as PositionsFileV3
+  return !!f && f.schemaVersion === 3 && baseShape(f, () => true, saleV2, isinV3)
+}
+
+const dividendV4 = (d: any): boolean =>
+  !!d && str(d.id) && str(d.date) && (d.gross === null || num(d.gross)) &&
+  num(d.withholdingOrigin) && num(d.withholdingSpain) && num(d.net)
+
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile
   return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
-    baseShape(f, () => true, saleV2, (p) => p.isin === null || str(p.isin))
+    baseShape(f, () => true, saleV2, (p) => isinV3(p) && Array.isArray(p.dividends) && p.dividends.every(dividendV4))
 }
 
 // Valida un fichero (formato actual o antiguo) y lo devuelve en el formato actual, o null si no vale.
@@ -435,6 +522,7 @@ export function parsePositionsFile(x: unknown): PositionsFile | null {
   let f: unknown = x
   if (isPositionsFileV1(f)) f = migratePositionsV1(f)
   if (isPositionsFileV2(f)) f = migratePositionsV2(f)
+  if (isPositionsFileV3(f)) f = migratePositionsV3(f)
   return isPositionsFile(f) ? f : null
 }
 
@@ -460,6 +548,13 @@ export function registerPositionsIpc(): void {
   )
   ipcMain.handle('positions:update-position', (_e, positionId: string, patch: PositionPatch) =>
     run(() => updatePosition(positionId, patch ?? {}))
+  )
+  ipcMain.handle('positions:add-dividend', (_e, input: DividendInput) => run(() => addDividend(input)))
+  ipcMain.handle('positions:update-dividend', (_e, dividendId: string, input: DividendInput) =>
+    run(() => updateDividend(dividendId, input))
+  )
+  ipcMain.handle('positions:delete-dividend', (_e, positionId: string, dividendId: string) =>
+    run(() => deleteDividend(positionId, dividendId))
   )
   ipcMain.handle('positions:delete-lot', (_e, positionId: string, lotId: string) =>
     run(() => deleteLot(positionId, lotId))

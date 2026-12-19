@@ -18,6 +18,15 @@ export type Proposal =
       lotId: string
       changes: { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
     }
+  | {
+      kind: 'dividend'
+      positionId: string
+      date: string | null
+      gross: number | null
+      withholdingOrigin: number | null
+      withholdingSpain: number | null
+      net: number | null
+    }
   | { kind: 'delete-lot'; positionId: string; lotId: string }
   | { kind: 'undo-sale'; positionId: string }
 

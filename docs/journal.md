@@ -427,3 +427,28 @@ ahorro), y escribirla en cada operación es repetitivo.
 el de por defecto. Tarjeta «Comisión por defecto» en Ajustes. Las copias de seguridad lo incluyen
 porque guardan los ajustes enteros.
 
+## 2026-12-19 · Dividendos (0.1.29)
+
+**Qué.** Cada posición guarda sus dividendos: fecha, bruto, retención en origen, retención española y
+neto. Se registran, corrigen y borran desde el detalle o con el intérprete.
+
+**Por qué.** El histórico del propietario tiene una treintena de dividendos que la app no podía
+guardar, y la declaración necesita el bruto y las retenciones.
+
+**Decisiones.**
+- El rendimiento usa el bruto: las retenciones se anotan, pero no restan. La retención española es
+  un pago a cuenta del IRPF y la extranjera se recupera en buena parte con la deducción por doble
+  imposición; el impuesto final depende del resto de ingresos y queda fuera de la app.
+- Con bruto, el neto se calcula (a céntimos) y no se escribe. Sin bruto, solo se guarda el neto, que
+  cuenta para el rendimiento hasta que se complete.
+- Un dividendo puede ser posterior a vender todo (se cobra días después), pero no anterior a la
+  primera compra. No se borra el último lote de una posición con dividendos, para no perderlos.
+- El intérprete no calcula el bruto a partir del neto: si solo se dice lo cobrado, el bruto queda
+  pendiente.
+
+**Cómo.** `positions.json` pasa a `schemaVersion: 4` (`dividends` en cada posición; conversión
+3 → 4 con lista vacía). Historial con `dividend`, `edit-dividend` y `delete-dividend`. El CSV de
+operaciones añade una fila por dividendo y columnas de bruto, retenciones y neto. Intérprete con
+`propose_dividend`. Probado con datos inventados y un `electron` simulado: validación, neto
+calculado, dividendos tras vender, corrección, borrado y conversión 3 → 4.
+

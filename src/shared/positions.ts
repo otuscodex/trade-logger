@@ -7,6 +7,9 @@
 // - Venta: vende un número de acciones, que se sacan de los lotes más antiguos primero (FIFO),
 //   como pide el criterio fiscal español. Puede vaciar varios lotes y dejar el último a medias:
 //   cada trozo de lote vendido es una «parte» de la venta.
+// - Dividendo: cada cobro, con el bruto, las retenciones y el neto. El rendimiento usa el bruto: las
+//   retenciones se anotan para la declaración, pero no restan. Si solo se conoce el neto, el bruto
+//   queda pendiente y mientras tanto el rendimiento usa el neto.
 // - Historial: registro de todo lo que ha pasado (compras, ventas, correcciones y borrados).
 
 export interface Lot {
@@ -34,6 +37,15 @@ export interface Sale {
   parts: SalePart[] // de qué lotes salen, del más antiguo al más nuevo
 }
 
+export interface Dividend {
+  id: string
+  date: string // AAAA-MM-DD, día del cobro
+  gross: number | null // bruto; null si solo se conoce el neto
+  withholdingOrigin: number // retención en el país del valor
+  withholdingSpain: number // retención española
+  net: number // lo cobrado
+}
+
 export interface Position {
   id: string
   ticker: string // símbolo de Yahoo Finance del que se toma el precio
@@ -43,10 +55,13 @@ export interface Position {
   currency: string // 'EUR' en las posiciones nuevas
   lots: Lot[]
   sales: Sale[]
+  dividends: Dividend[]
   createdAt: string
 }
 
-export type HistoryKind = 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale' | 'edit-position'
+export type HistoryKind =
+  | 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale' | 'edit-position'
+  | 'dividend' | 'edit-dividend' | 'delete-dividend'
 
 export interface HistoryEntry {
   id: string
@@ -58,7 +73,7 @@ export interface HistoryEntry {
   summary: string
 }
 
-export const POSITIONS_SCHEMA_VERSION = 3
+export const POSITIONS_SCHEMA_VERSION = 4
 
 export interface PositionsFile {
   schemaVersion: typeof POSITIONS_SCHEMA_VERSION
@@ -87,6 +102,15 @@ export interface SellInput {
   price: number
   fee: number
   eurRate: number | null
+}
+
+export interface DividendInput {
+  positionId: string
+  date: string
+  gross: number | null
+  withholdingOrigin: number
+  withholdingSpain: number
+  net: number // con bruto se recalcula: bruto − retenciones
 }
 
 export interface PositionPatch {
@@ -241,6 +265,15 @@ export function summarize(position: Position): PositionSummary {
   }
 }
 
+// Lo que cuenta un dividendo para el rendimiento: el bruto o, si falta, el neto.
+export function dividendIncome(d: Dividend): number {
+  return d.gross ?? d.net
+}
+
+export function dividendsTotal(position: Position): number {
+  return position.dividends.reduce((s, d) => s + dividendIncome(d), 0)
+}
+
 export function isOpen(position: Position): boolean {
   return openLots(position).length > 0
 }
@@ -255,12 +288,24 @@ export function lastSale(position: Position): Sale | undefined {
 // datos; la forma final se comprueba después, en el proceso principal.
 
 // Formato 2 (0.1.25-0.1.26): las posiciones no tenían ISIN.
-type PositionV2 = Omit<Position, 'isin'>
-export interface PositionsFileV2 { schemaVersion: 2; positions: PositionV2[]; history: HistoryEntry[] }
+// Formato 3 (0.1.27-0.1.28): sin dividendos.
+type PositionV3 = Omit<Position, 'dividends'>
+export interface PositionsFileV3 { schemaVersion: 3; positions: PositionV3[]; history: HistoryEntry[] }
 
-export function migratePositionsV2(old: PositionsFileV2): PositionsFile {
+export function migratePositionsV3(old: PositionsFileV3): PositionsFile {
   return {
     schemaVersion: POSITIONS_SCHEMA_VERSION,
+    history: old.history ?? [],
+    positions: old.positions.map((p) => ({ ...p, dividends: [] }))
+  }
+}
+
+type PositionV2 = Omit<PositionV3, 'isin'>
+export interface PositionsFileV2 { schemaVersion: 2; positions: PositionV2[]; history: HistoryEntry[] }
+
+export function migratePositionsV2(old: PositionsFileV2): PositionsFileV3 {
+  return {
+    schemaVersion: 3,
     history: old.history ?? [],
     positions: old.positions.map((p) => ({ ...p, isin: null }))
   }

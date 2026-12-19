@@ -7,7 +7,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas e historial | `schemaVersion: 3` |
+| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos e historial | `schemaVersion: 4` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
 | `positions.json.vN-…` | Carpeta de datos | El fichero en un formato antiguo N, guardado tal cual antes de convertirlo al actual | `schemaVersion: N` |
@@ -22,11 +22,12 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 3
+├── schemaVersion: 4
 ├── positions: Position[]
 │   ├── lots: Lot[]          (cada compra)
-│   └── sales: Sale[]        (cada venta)
-│       └── parts: SalePart[] (qué acciones salen de qué lote, por id)
+│   ├── sales: Sale[]        (cada venta)
+│   │   └── parts: SalePart[] (qué acciones salen de qué lote, por id)
+│   └── dividends: Dividend[] (cada cobro)
 └── history: HistoryEntry[]  (apunta a su posición por id)
 ```
 
@@ -42,6 +43,7 @@ PositionsFile
 | `currency` | texto | Divisa ISO de 3 letras; todos los importes de la posición van en ella. Siempre `EUR` en las posiciones nuevas; otra solo en las anteriores a la 0.1.27 |
 | `lots` | `Lot[]` | Lotes, abiertos y vendidos |
 | `sales` | `Sale[]` | Ventas, en orden cronológico |
+| `dividends` | `Dividend[]` | Dividendos cobrados, por fecha |
 | `createdAt` | fecha y hora ISO | Cuándo se creó la posición |
 
 ### Lot
@@ -79,13 +81,24 @@ saca acciones de él.
 | `lotId` | texto | Lote del que salen las acciones |
 | `quantity` | número > 0, hasta 6 decimales | Acciones de ese lote en esta venta |
 
+### Dividend
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `id` | texto (UUID) | Identificador |
+| `date` | `AAAA-MM-DD` | Fecha de cobro; no anterior a la primera compra |
+| `gross` | número > 0 o `null` | Bruto, a céntimos; `null` si solo se conoce el neto |
+| `withholdingOrigin` | número ≥ 0 | Retención en el país del valor (0 si `gross` es `null`) |
+| `withholdingSpain` | número ≥ 0 | Retención española (0 si `gross` es `null`) |
+| `net` | número > 0 | Neto cobrado; con bruto, `gross − withholdingOrigin − withholdingSpain` |
+
 ### HistoryEntry
 
 | Campo | Tipo | Descripción |
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position` | Tipo de operación |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend` | Tipo de operación |
 | `positionId` | texto | Posición afectada |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
@@ -106,12 +119,14 @@ saca acciones de él.
 | 1 | 0.1.0 | Solo acciones enteras. El lote vendido llevaba `saleId` y la venta `lotIds` (lotes completos). |
 | 2 | 0.1.25 | Fracciones de acción y ventas por número de acciones con `quantity` y `parts`. |
 | 3 | 0.1.27 | `isin` en cada posición. |
+| 4 | 0.1.29 | `dividends` en cada posición. |
 
 Al abrir un fichero en un formato antiguo, la app lo copia tal cual a
 `positions.json.v<N>-<fecha y hora>`, lo convierte paso a paso hasta el actual y lo guarda. Cada paso
 se comprueba en la forma de su versión:
 - 1 → 2: cada lote de `lotIds` pasa a ser una parte con todas sus acciones; se quita `saleId`.
 - 2 → 3: `isin: null` en cada posición.
+- 3 → 4: `dividends: []` en cada posición.
 
 Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.

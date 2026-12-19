@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
-import type { BuyInput, LotPatch, PositionPatch, SellInput } from '../shared/positions'
+import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
 import type { LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
@@ -27,6 +27,11 @@ const api = {
     ipcRenderer.invoke('positions:update-lot', positionId, lotId, patch),
   updatePosition: (positionId: string, patch: PositionPatch): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:update-position', positionId, patch),
+  addDividend: (input: DividendInput): Promise<PositionsResult> => ipcRenderer.invoke('positions:add-dividend', input),
+  updateDividend: (dividendId: string, input: DividendInput): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:update-dividend', dividendId, input),
+  deleteDividend: (positionId: string, dividendId: string): Promise<PositionsResult> =>
+    ipcRenderer.invoke('positions:delete-dividend', positionId, dividendId),
   deleteLot: (positionId: string, lotId: string): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:delete-lot', positionId, lotId),
   undoLastSale: (positionId: string): Promise<PositionsResult> =>

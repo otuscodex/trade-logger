@@ -15,7 +15,7 @@ const MODEL = 'claude-opus-5-5'
 
 const SYSTEM = `Eres el intérprete de Trade Logger, una app que registra operaciones de bolsa por lotes.
 Tu única función es convertir la frase del usuario en UNA llamada a una de estas herramientas:
-propose_buy, propose_sell, propose_edit_lot, propose_delete_lot, propose_undo_last_sale o reject_request.
+propose_buy, propose_sell, propose_dividend, propose_edit_lot, propose_delete_lot, propose_undo_last_sale o reject_request.
 
 Reglas de la app:
 - Cada compra es un lote. Las cantidades pueden tener decimales (fracciones de acción, hasta 6 decimales).
@@ -24,6 +24,9 @@ Reglas de la app:
 - Una venta indica cuántas acciones se venden; la app las saca sola de los lotes más antiguos (FIFO), aunque
   eso vacíe un lote y deje otro a medias. Si el usuario habla de lotes («vende dos lotes»), suma las acciones
   que quedan en esos lotes más antiguos; «vende todo» son todas las acciones que quedan.
+- Un dividendo se registra en su posición aunque ya esté vendida. Lleva el bruto y las retenciones (en origen, la del país
+  del valor; española, si el bróker la aplica) y el neto cobrado. Si el usuario solo dice lo que cobró, ese es el neto y el
+  bruto queda null; no lo calcules tú.
 - Solo se pueden corregir o borrar lotes con editable = true (de los que aún no se ha vendido nada).
 - Correcciones («te has equivocado», «eran 25», «el precio era…») se refieren normalmente al último registro del historial.
 - Fechas en formato AAAA-MM-DD. «hoy», «ayer», etc. se calculan con la fecha actual que se te da. Si no se dice fecha, deja null.
@@ -71,6 +74,24 @@ const TOOLS: Anthropic.Tool[] = [
         price: { ...nullableNumber, description: 'Precio por acción' },
         date: nullableString,
         fee: { ...nullableNumber, description: 'Comisión de venta real' }
+      }
+    }
+  },
+  {
+    name: 'propose_dividend',
+    description: 'Propone registrar el cobro de un dividendo de una posición (abierta o ya vendida).',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['position_id', 'date', 'gross', 'withholding_origin', 'withholding_spain', 'net'],
+      properties: {
+        position_id: { type: 'string' },
+        date: { ...nullableString, description: 'AAAA-MM-DD del cobro' },
+        gross: { ...nullableNumber, description: 'Bruto, si se dice' },
+        withholding_origin: { ...nullableNumber, description: 'Retención en origen' },
+        withholding_spain: { ...nullableNumber, description: 'Retención española' },
+        net: { ...nullableNumber, description: 'Neto cobrado' }
       }
     }
   },
@@ -143,7 +164,8 @@ function context(data: PositionsFile): string {
       editable: !isTouched(p, l.id)
     })),
     open_shares: roundQuantity(openLots(p).reduce((t, l) => t + l.quantity, 0)),
-    has_sales: p.sales.length > 0
+    has_sales: p.sales.length > 0,
+    dividends: p.dividends.length
   }))
   const recent = data.history.slice(-5).map((h) => ({ at: h.at, ticker: h.ticker, kind: h.kind, summary: h.summary }))
   const today = new Date().toISOString().slice(0, 10)
@@ -174,6 +196,15 @@ function toProposal(name: string, input: Record<string, unknown>, data: Position
       return {
         kind: 'sell', positionId: p.id, quantity: numOrNull(input['shares']), price: numOrNull(input['price']),
         date: dateOrNull(input['date']), fee: numOrNull(input['fee'])
+      }
+    }
+    case 'propose_dividend': {
+      const p = position(input['position_id'])
+      if (!p) return 'No encuentro esa posición.'
+      return {
+        kind: 'dividend', positionId: p.id, date: dateOrNull(input['date']),
+        gross: numOrNull(input['gross']), withholdingOrigin: numOrNull(input['withholding_origin']),
+        withholdingSpain: numOrNull(input['withholding_spain']), net: numOrNull(input['net'])
       }
     }
     case 'propose_edit_lot': {
