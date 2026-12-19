@@ -330,6 +330,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .settings-row .path { flex: 1; }
 .settings-row .actions { margin-top: 0; }
 .settings-form { display: flex; flex-direction: column; gap: 12px; }
+.settings-inline { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+.settings-inline .field { max-width: 260px; }
 .settings-facts { list-style: none; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .settings-facts li { display: flex; gap: 8px; align-items: flex-start; }
 .settings-facts svg { flex-shrink: 0; margin-top: 2px; color: var(--success); }

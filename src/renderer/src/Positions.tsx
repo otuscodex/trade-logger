@@ -267,13 +267,13 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       )}
 
       {dialog?.kind === 'buy' && (
-        <BuyDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
+        <BuyDialog defaultFee={settings.defaultFee} position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
       )}
       {dialog?.kind === 'edit-position' && (
         <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
       )}
       {dialog?.kind === 'sell' && (
-        <SellDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
+        <SellDialog defaultFee={settings.defaultFee} position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
       )}
       {dialog?.kind === 'edit-lot' && (
         <EditLotDialog
@@ -848,8 +848,9 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
 const n2i = (v: number | null | undefined, fallback = ''): string => (v === null || v === undefined ? fallback : numberToInput(v))
 
 function BuyDialog({
-  position, initial, fromAssistant, error, onClose, onSubmit
+  defaultFee, position, initial, fromAssistant, error, onClose, onSubmit
 }: {
+  defaultFee: number | null
   position?: Position
   initial?: BuyInitial
   fromAssistant?: boolean
@@ -867,8 +868,10 @@ function BuyDialog({
   const [date, setDate] = useState(initial?.date ?? today())
   const quantity = useNumberField(n2i(initial?.quantity))
   const price = useNumberField(n2i(initial?.price))
-  const fee = useNumberField(n2i(initial?.fee, lastLot ? numberToInput(lastLot.fee) : ''))
-  const sellFee = useNumberField(n2i(initial?.expectedSellFee, lastLot ? numberToInput(lastLot.expectedSellFee) : ''))
+  // Comisiones propuestas: la que diga el intérprete, si no la de Ajustes y, si no hay, la del último lote.
+  const fallbackFee = (last: number | undefined): string => (defaultFee !== null ? numberToInput(defaultFee) : last !== undefined ? numberToInput(last) : '')
+  const fee = useNumberField(n2i(initial?.fee, fallbackFee(lastLot?.fee)))
+  const sellFee = useNumberField(n2i(initial?.expectedSellFee, fallbackFee(lastLot?.expectedSellFee)))
   const rate = useEcbRate(currency, date)
   const [local, setLocal] = useState<string | null>(null)
   const [found, setFound] = useState<PriceQuote | null>(null)
@@ -1033,7 +1036,7 @@ function BuyDialog({
           <Field label={`Precio por acción (${currency})`}>
             <input className="input" inputMode="decimal" value={price.raw} onChange={(e) => price.setRaw(e.target.value)} />
           </Field>
-          <Field label={`Comisión de compra (${currency})`} hint="La que pagaste">
+          <Field label={`Comisión de compra (${currency})`} hint={defaultFee !== null ? 'Propuesta: la de Ajustes. 0 en un plan de ahorro.' : 'La que pagaste'}>
             <input className="input" inputMode="decimal" value={fee.raw} onChange={(e) => fee.setRaw(e.target.value)} placeholder="0" />
           </Field>
           <Field label={`Comisión de venta prevista (${currency})`} hint="Para estimar el rendimiento antes de vender">
@@ -1133,8 +1136,9 @@ function EditPositionDialog({
 }
 
 function SellDialog({
-  position: p, initial, fromAssistant, error, onClose, onSubmit
+  defaultFee, position: p, initial, fromAssistant, error, onClose, onSubmit
 }: {
+  defaultFee: number | null
   position: Position
   initial?: SellInitial
   fromAssistant?: boolean
@@ -1155,7 +1159,9 @@ function SellDialog({
   // Comisión de venta propuesta: la prevista de cada lote, en proporción a lo que se vende de él.
   const expectedFee = (q: number): number =>
     round2((plan(q) ?? []).reduce((t, { part, lot }) => t + lot.expectedSellFee * (part.quantity / lot.quantity), 0))
-  const fee = useNumberField(n2i(initial?.fee, numberToInput(expectedFee(initialQuantity))))
+  // Con comisión por defecto en Ajustes se propone esa (es por orden); si no, la prevista de los lotes.
+  const proposedFee = (q: number): number => (defaultFee !== null ? defaultFee : expectedFee(q))
+  const fee = useNumberField(n2i(initial?.fee, numberToInput(proposedFee(initialQuantity))))
   const rate = useEcbRate(p.currency, date)
   const [local, setLocal] = useState<string | null>(null)
   const selling = plan(quantity.value)
@@ -1165,7 +1171,7 @@ function SellDialog({
   const changeQuantity = (raw: string): void => {
     quantity.setRaw(raw)
     const q = parseNumber(raw)
-    if (plan(q)) fee.setRaw(numberToInput(expectedFee(q)))
+    if (plan(q) && defaultFee === null) fee.setRaw(numberToInput(expectedFee(q)))
   }
 
   const submit = async (e: FormEvent): Promise<void> => {
@@ -1208,7 +1214,7 @@ function SellDialog({
           <Field label={`Precio por acción (${p.currency})`}>
             <input className="input" inputMode="decimal" value={price.raw} onChange={(e) => price.setRaw(e.target.value)} />
           </Field>
-          <Field label={`Comisión de venta real (${p.currency})`} hint="Propuesta: la prevista en los lotes, en proporción">
+          <Field label={`Comisión de venta real (${p.currency})`} hint={defaultFee !== null ? 'Propuesta: la de Ajustes' : 'Propuesta: la prevista en los lotes, en proporción'}>
             <input className="input" inputMode="decimal" value={fee.raw} onChange={(e) => fee.setRaw(e.target.value)} />
           </Field>
           <RateField currency={p.currency} field={rate} />

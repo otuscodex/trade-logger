@@ -2,7 +2,7 @@ import { ipcMain, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { getPaths, SETTINGS_FILE } from './workspace'
-import { DEFAULT_SETTINGS, THEMES, type AppSettings, type SettingsPatch, type Theme } from '../shared/settings'
+import { DEFAULT_SETTINGS, isValidFee, THEMES, type AppSettings, type SettingsPatch, type Theme } from '../shared/settings'
 
 // Lee settings.json de la carpeta de datos. Cualquier valor ausente o no válido toma el valor
 // por defecto, así un fichero antiguo o editado a mano nunca rompe la app.
@@ -14,7 +14,8 @@ export function readSettings(): AppSettings {
     return {
       schemaVersion: 1,
       devMode: typeof raw.devMode === 'boolean' ? raw.devMode : DEFAULT_SETTINGS.devMode,
-      theme: THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : DEFAULT_SETTINGS.theme
+      theme: THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : DEFAULT_SETTINGS.theme,
+      defaultFee: isValidFee(raw.defaultFee) ? raw.defaultFee : DEFAULT_SETTINGS.defaultFee
     }
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -35,6 +36,7 @@ function applyPatch(current: AppSettings, patch: SettingsPatch): AppSettings {
   const next = { ...current }
   if (typeof patch?.devMode === 'boolean') next.devMode = patch.devMode
   if (THEMES.includes(patch?.theme as Theme)) next.theme = patch.theme as Theme
+  if (patch?.defaultFee === null || isValidFee(patch?.defaultFee)) next.defaultFee = patch.defaultFee as number | null
   return next
 }
 
