@@ -97,46 +97,49 @@ async function verify(isin: string, group: SecurityMatch[]): Promise<boolean> {
   return r.matches.some((m) => symbols.has(m.symbol.toUpperCase()) || names.has(simplify(m.name)))
 }
 
+const NOT_FOUND = 'Si no aparece lo que buscas, localiza su ISIN (por ejemplo, en la ficha del valor en tu bróker) y búscalo por ISIN.'
+
+const toOption = (isin: string, group: SecurityMatch[]): SecurityOption => ({
+  isin,
+  verified: true,
+  name: group[0].name,
+  quoteType: group[0].quoteType,
+  listings: group.map((m) => ({ symbol: m.symbol, exchange: m.exchange })).sort((a, b) => rank(a) - rank(b))
+})
+
+// Busca valores por ISIN o por nombre y devuelve solo opciones completas: con su ISIN comprobado y
+// sus bolsas, listas para añadir con un clic.
 export async function searchByName(query: unknown): Promise<NameSearchResult> {
   const q = typeof query === 'string' ? query.trim() : ''
-  if (q.length < 2 || q.length > 40) return { ok: false, error: 'Escribe el nombre del valor (o su ISIN).' }
+  if (q.length < 2 || q.length > 40) return { ok: false, error: 'Escribe el nombre del valor o su ISIN.' }
+
+  // Por ISIN: precisión total, sin Claude. Yahoo da sus cotizaciones.
+  if (isValidIsin(q)) {
+    const isin = normalizeIsin(q)
+    const found = await search(isin)
+    const listings = found.ok ? found.matches.filter((m) => m.quoteType === 'EQUITY' || m.quoteType === 'ETF') : []
+    if (listings.length === 0) return { ok: false, error: `Yahoo no encuentra acciones, ETF ni ETC con el ISIN ${isin}.` }
+    return { ok: true, options: [toOption(isin, listings)], note: null }
+  }
+
   const found = await search(q)
-  if (!found.ok) return found
+  if (!found.ok) return { ok: false, error: `No encuentro «${q}». ${NOT_FOUND}` }
   // Solo acciones y ETF (los ETC Yahoo los da como uno u otro); sin fondos.
   const candidates = found.matches.filter((m) => m.quoteType === 'EQUITY' || m.quoteType === 'ETF').slice(0, 10)
-  if (candidates.length === 0) return { ok: false, error: `Yahoo no encuentra acciones, ETF ni ETC con «${q}».` }
+  if (candidates.length === 0) return { ok: false, error: `No encuentro acciones, ETF ni ETC con «${q}». ${NOT_FOUND}` }
 
+  if (!readApiKey()) return { ok: false, error: 'Para buscar por nombre necesito la clave de Claude (en Ajustes). Mientras tanto, busca el valor por su ISIN.' }
   const isins = await proposeIsins(q, candidates)
+  if (!isins) return { ok: false, error: `No he podido completar la búsqueda por nombre. ${NOT_FOUND}` }
   const groups = new Map<string, SecurityMatch[]>()
-  const loose: SecurityMatch[] = []
   for (const c of candidates) {
-    const isin = isins?.get(c.symbol.toUpperCase())
+    const isin = isins.get(c.symbol.toUpperCase())
     if (isin) groups.set(isin, [...(groups.get(isin) ?? []), c])
-    else loose.push(c)
   }
   const checks = await Promise.all([...groups.entries()].map(async ([isin, group]) => [isin, await verify(isin, group)] as const))
-  const options: SecurityOption[] = []
-  const toOption = (isin: string | null, verified: boolean, group: SecurityMatch[]): SecurityOption => ({
-    isin,
-    verified,
-    name: group[0].name,
-    quoteType: group[0].quoteType,
-    listings: group.map((m) => ({ symbol: m.symbol, exchange: m.exchange })).sort((a, b) => rank(a) - rank(b))
-  })
-  for (const [isin, ok] of checks) {
-    const group = groups.get(isin)!
-    if (ok) options.push(toOption(isin, true, group))
-    else loose.push(...group)
-  }
-  // Lo que queda sin ISIN comprobado se agrupa por nombre, y el ISIN se escribe a mano.
-  const byName = new Map<string, SecurityMatch[]>()
-  for (const m of loose) byName.set(simplify(m.name) || m.symbol, [...(byName.get(simplify(m.name) || m.symbol) ?? []), m])
-  for (const group of byName.values()) options.push(toOption(null, false, group))
-
-  const note = isins === null
-    ? (readApiKey() ? 'No se pudo consultar a Claude: escribe el ISIN del valor que elijas.' : 'Sin clave de Claude no puedo proponer el ISIN: escríbelo tú. Puedes guardar la clave en Ajustes.')
-    : options.some((o) => !o.verified) ? 'Los valores sin ISIN comprobado necesitan que lo escribas tú.' : null
-  return { ok: true, options, note }
+  const options = checks.filter(([, ok]) => ok).map(([isin]) => toOption(isin, groups.get(isin)!))
+  if (options.length === 0) return { ok: false, error: `No encuentro «${q}» con su ISIN comprobado. ${NOT_FOUND}` }
+  return { ok: true, options, note: null }
 }
 
 export function registerSecuritySearchIpc(): void {

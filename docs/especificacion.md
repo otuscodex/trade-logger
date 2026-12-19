@@ -104,7 +104,7 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 2. **Valores:** lista de valores en seguimiento (nombre, ticker, ISIN o «ISIN pendiente», tipo,
    bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
    «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (búsqueda por ISIN o
-   por nombre, ver «Buscar valores por nombre»; comprobación del ticker, nombre y tipo). Detalle de cada valor
+   por nombre, ver «Buscar valores por nombre»; los datos se rellenan solos al elegir). Detalle de cada valor
    con sus datos básicos (precio en euros, variación del día, rango de 52 semanas, bolsa y divisa y,
    en acciones, sector y capitalización o, en ETF y ETC, categoría), su posición y una gráfica con
    periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a
@@ -224,17 +224,23 @@ modo oscuro.
 
 ## Buscar valores por nombre
 
-- Al añadir un valor se busca por ISIN (precisión total: Yahoo da sus tickers y se elige la bolsa) o
-  por nombre.
+- «Añadir valor» tiene un solo campo de búsqueda, por nombre o por ISIN, y el botón Buscar. Antes de
+  elegir no se muestra ningún otro campo.
+- Solo se muestran opciones completas, con el ISIN comprobado y todos los datos para crear el valor.
+  Lo que no cumple eso no se enseña.
+- Por ISIN: se busca en Yahoo (solo acciones y ETF) y sale una única opción con sus bolsas. No usa
+  Claude.
 - Por nombre: Yahoo da hasta 10 candidatos (acciones y ETF; sin fondos). Claude (`claude-opus-5-5`,
   esfuerzo `low`, salida JSON con esquema estricto, respaldo `fallbacks: "default"`) propone el ISIN
   de cada uno, o null si no lo sabe con seguridad. La app agrupa los candidatos por ISIN y comprueba
-  cada uno buscándolo en Yahoo: solo es «ISIN comprobado» si la búsqueda devuelve alguno de sus
-  tickers o un valor con el mismo nombre. Lo demás se agrupa por nombre como «ISIN por escribir».
-- Cada opción muestra sus bolsas, primero la recomendada para el precio en euros (Xetra, Tradegate,
-  Frankfurt, Madrid, otras europeas, el resto). Al pulsar una se rellenan ISIN, ticker, nombre, bolsa
-  y tipo, y se comprueba el ticker. Sin clave de Claude, o si falla, se muestran los candidatos y el
-  ISIN se escribe a mano.
+  cada uno buscándolo en Yahoo: solo se muestra si la búsqueda devuelve alguno de sus tickers o un
+  valor con el mismo nombre. Sin clave de Claude no se busca por nombre y se pide buscar por ISIN.
+- Cada opción muestra nombre, ISIN, tipo y sus bolsas, primero la recomendada para el precio en
+  euros (Xetra, Tradegate, Frankfurt, Madrid, otras europeas, el resto). Al pulsar una, la app
+  comprueba el ticker y rellena sola ISIN, ticker, nombre, bolsa y tipo; se ve un resumen (nombre,
+  ISIN, ticker, bolsa y precio en euros), el tipo para revisarlo y «Elegir otro».
+- Debajo de los resultados, y en el aviso cuando no se encuentra nada, se sugiere localizar el ISIN
+  (por ejemplo, en la ficha del valor en el bróker) y buscar por ISIN.
 - Envía a Anthropic el texto buscado y los candidatos de Yahoo (ticker, nombre, bolsa y tipo). Ningún
   dato del usuario.
 

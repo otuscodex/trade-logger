@@ -6,6 +6,10 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Añadir valores, más fácil.** Escribe el nombre o el ISIN y pulsa Buscar. Solo verás valores
+  completos, listos para añadir: pulsa el tuyo y la app rellena todos los datos. Si no aparece,
+  localiza su ISIN y búscalo por ISIN.
+
 - **Añadir valores con el intérprete.** Escribe «añade Tesla como valor» y la app te lleva a Valores
   con la búsqueda hecha. Si está claro cuál es, solo tienes que pulsarlo; si no, eliges entre los que
   más se parecen.

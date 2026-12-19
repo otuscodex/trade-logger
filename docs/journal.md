@@ -682,3 +682,21 @@ Tercer y último paso de la propuesta de valores.
 **Cómo.** `src/main/assistant.ts` (herramienta y reglas), propuesta `add-security` en
 `src/shared/assistant.ts`, y el diálogo «Añadir valor» acepta una búsqueda inicial y el modo de
 opción única. Probado en el navegador con el intérprete simulado.
+
+## 2026-12-19 · Búsqueda de valores más sencilla (0.1.39)
+
+Petición del propietario tras probar la búsqueda en la Beta.
+
+**Decisiones.**
+- Solo se muestran opciones completas, con el ISIN comprobado: el ISIN es obligatorio, así que un
+  resultado sin él no sirve. Desaparece el grupo «ISIN por escribir».
+- Si no aparece lo buscado, se sugiere localizar el ISIN y buscar por ISIN (texto fijo bajo los
+  resultados y aviso cuando no hay ninguno).
+- «Añadir valor» queda en un solo campo de búsqueda. ISIN, ticker, nombre y bolsa no se muestran:
+  se rellenan al pulsar una opción. Solo queda a la vista el tipo, para revisarlo.
+- La búsqueda por ISIN ya no llama a Claude. Sin clave de Claude, la búsqueda por nombre pide buscar
+  por ISIN.
+
+**Cómo.** `searchByName` en `src/main/securitySearch.ts` y el diálogo en
+`src/renderer/src/Securities.tsx` (`SearchResults`). Probado en el navegador con Yahoo y Claude
+simulados.
