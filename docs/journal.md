@@ -607,3 +607,38 @@ Se acuerda con el propietario una pantalla de Valores, anotada como propuesta en
 - Buscar por nombre: Yahoo no da el ISIN, así que lo propone Claude y la app lo comprueba con una
   búsqueda del ISIN en Yahoo antes de darlo por bueno.
 - El intérprete mantiene la regla de confirmar siempre: con una sola opción si está clarísimo.
+
+## 2026-12-19 · Valores en seguimiento: pantalla y migración (0.1.36)
+
+Primer paso de la propuesta de valores. Nueva pestaña **Valores** con los valores en seguimiento
+(acciones, ETF y ETC), tengan posición o no.
+
+**Decisiones.**
+- Modelo: `positions.json` pasa a la versión 7 con una lista `securities`; cada posición apunta a su
+  valor con `securityId`. La posición conserva una copia de ticker, bolsa, nombre e ISIN para no
+  tocar el resto de la app (informe fiscal, exportaciones, intérprete, importación). El proceso
+  principal la mantiene en cada escritura con `linkSecurities`, que también enlaza las posiciones
+  nuevas (conversión e importación) con el valor de su ISIN y quita el «oculto» donde no cabe.
+- Conversión 6 → 7: cada posición crea su valor. Las que no tenían ISIN quedan con «ISIN pendiente»,
+  se ven marcadas y se completan editando el valor; no bloquean nada.
+- ISIN obligatorio para todo valor nuevo, también el que crea una compra (que además pide el tipo).
+- Eliminar solo sin operaciones; ocultar solo con operaciones pasadas y sin posición abierta;
+  comprar un valor oculto lo vuelve a mostrar.
+- La importación desde Excel sustituye las operaciones pero conserva los valores en seguimiento.
+- Tipo de valor: Yahoo da `EQUITY` o `ETF`, que se proponen como acción o ETF; los ETC se eligen a
+  mano. Los valores convertidos quedan sin tipo y se muestra el de Yahoo hasta que se indique.
+- Datos básicos con `quote` (precio, variación del día, rango de 52 semanas, capitalización) y
+  `quoteSummary` (`assetProfile` para sector e industria; `fundProfile` para la categoría de ETF y
+  ETC), 5 minutos en memoria. Gráfica con periodos de 1 mes a máximo: cierres diarios hasta 1 año y
+  semanales a partir de ahí (`chart` con `interval: 1wk`), en euros. A Yahoo solo se le envía el
+  ticker y la fecha de inicio.
+- La caché de precios guarda también la variación del día (`changePct`), y se actualizan los
+  precios de los valores visibles además de las posiciones abiertas.
+
+**Cómo.** `src/shared/positions.ts` (tipos `Security`, `linkSecurities`, reglas de ocultar y
+eliminar, conversión), `src/main/positions.ts` (IPC `securities:add`, `securities:update`,
+`securities:set-hidden` y `securities:delete`; editar valor desde la posición pasa por el valor),
+`src/main/prices.ts` (IPC `prices:details`, intervalo semanal en `prices:history`) y
+`src/renderer/src/Securities.tsx`. Probado con datos inventados: la conversión, las reglas de
+ocultar, eliminar y comprar, la edición, el ISIN obligatorio y la importación con el proceso
+principal y un `electron` simulado; la interfaz en el navegador con datos simulados.

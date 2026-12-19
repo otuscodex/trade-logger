@@ -17,6 +17,10 @@
 // - Devolución de prima (o de capital): un cobro que no es dividendo. Reduce el coste de adquisición
 //   de las acciones que se tenían ese día, repartido entre sus lotes en proporción a las acciones,
 //   y así aumenta el resultado cuando se venden. Cada lote guarda su parte del importe.
+// - Valor: lo que cotiza y se sigue en la pantalla de Valores (acciones, ETF y ETC), identificado
+//   por su ISIN. Toda posición cuelga de un valor, pero puede haber valores sin posición. La
+//   posición guarda una copia de los datos del valor (ticker, bolsa, nombre e ISIN), que mantiene el
+//   proceso principal con `linkSecurities` en cada escritura.
 // - Historial: registro de todo lo que ha pasado (compras, ventas, correcciones y borrados).
 
 export interface Lot {
@@ -80,8 +84,24 @@ export interface CapitalReturn {
   allocations: CapitalReturnAllocation[]
 }
 
+export type SecurityKind = 'stock' | 'etf' | 'etc'
+
+export const SECURITY_KIND_LABEL: Record<SecurityKind, string> = { stock: 'Acción', etf: 'ETF', etc: 'ETC' }
+
+export interface Security {
+  id: string
+  isin: string | null // obligatorio en los valores nuevos; null solo en los que vienen de posiciones antiguas sin ISIN («ISIN pendiente»)
+  ticker: string // símbolo de Yahoo Finance del que se toma el precio
+  exchange: string
+  name: string
+  kind: SecurityKind | null // null si no se sabe (valores creados a partir de posiciones antiguas)
+  hidden: boolean // solo con operaciones pasadas y sin posición abierta
+  createdAt: string
+}
+
 export interface Position {
   id: string
+  securityId: string // valor del que cuelga
   ticker: string // símbolo de Yahoo Finance del que se toma el precio
   exchange: string
   name: string
@@ -101,26 +121,31 @@ export type HistoryKind =
   | 'split' | 'undo-split'
   | 'capital-return' | 'delete-capital-return'
   | 'import'
+  | 'add-security' | 'edit-security' | 'hide-security' | 'show-security' | 'delete-security'
 
 export interface HistoryEntry {
   id: string
   at: string // fecha y hora ISO en que se registró
   kind: HistoryKind
-  positionId: string
+  positionId: string // vacío en lo que afecta a un valor sin posición
+  securityId?: string // valor afectado, en las entradas desde la 0.1.36
   ticker: string
   currency: string
   summary: string
 }
 
-export const POSITIONS_SCHEMA_VERSION = 6
+export const POSITIONS_SCHEMA_VERSION = 7
 
 export interface PositionsFile {
   schemaVersion: typeof POSITIONS_SCHEMA_VERSION
+  securities: Security[]
   positions: Position[]
   history: HistoryEntry[]
 }
 
 export interface BuyInput {
+  securityId?: string // si se compra desde un valor ya en seguimiento
+  kind?: SecurityKind | null // tipo, si la compra añade un valor nuevo
   ticker: string
   exchange: string
   name: string
@@ -170,6 +195,18 @@ export interface PositionPatch {
   exchange?: string
   name?: string
   isin?: string | null
+}
+
+export interface SecurityInput {
+  isin: string
+  ticker: string
+  exchange: string
+  name: string
+  kind: SecurityKind
+}
+
+export interface SecurityPatch extends PositionPatch {
+  kind?: SecurityKind | null
 }
 
 export interface LotPatch {
@@ -490,18 +527,100 @@ export function lastSale(position: Position): Sale | undefined {
   return position.sales.reduce<Sale | undefined>((last, s) => (!last || s.date >= last.date ? s : last), undefined)
 }
 
+// --- Valores ---
+
+const defaultId = (): string => globalThis.crypto.randomUUID()
+
+const sameExchange = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
+// Enlaza cada posición con su valor y deja el fichero coherente. Se llama antes de cada escritura.
+// - Una posición con un valor válido toma de él ticker, bolsa, nombre e ISIN.
+// - Una posición sin valor (migración, importación) se enlaza con el valor de su ISIN (o, sin ISIN,
+//   de su ticker y bolsa) que aún no tenga posición, y le pasa sus datos; si no hay, se crea uno.
+// - Un valor con posición abierta nunca está oculto, y uno sin operaciones tampoco.
+export function linkSecurities(data: PositionsFile, newId: () => string = defaultId): PositionsFile {
+  data.securities ??= []
+  const byId = new Map(data.securities.map((s) => [s.id, s]))
+  const used = new Set<string>()
+  for (const p of data.positions) {
+    let s = byId.get(p.securityId)
+    if (s && !used.has(s.id)) {
+      p.ticker = s.ticker
+      p.exchange = s.exchange
+      p.name = s.name
+      p.isin = s.isin
+    } else {
+      s = data.securities.find((x) => !used.has(x.id) && (p.isin
+        ? x.isin === p.isin
+        : x.isin === null && x.ticker === p.ticker && sameExchange(x.exchange, p.exchange)))
+      if (s) {
+        s.ticker = p.ticker
+        s.exchange = p.exchange
+        s.name = p.name
+        s.isin = p.isin
+      } else {
+        s = { id: newId(), isin: p.isin, ticker: p.ticker, exchange: p.exchange, name: p.name, kind: null, hidden: false, createdAt: p.createdAt }
+        data.securities.push(s)
+        byId.set(s.id, s)
+      }
+      p.securityId = s.id
+    }
+    used.add(s.id)
+    if (s.hidden && isOpen(p)) s.hidden = false
+  }
+  for (const s of data.securities) if (s.hidden && !used.has(s.id)) s.hidden = false
+  return data
+}
+
+export function positionOf(data: { positions: Position[] }, securityId: string): Position | undefined {
+  return data.positions.find((p) => p.securityId === securityId)
+}
+
+// Se puede eliminar un valor sin ninguna operación (sin posición: una posición siempre tiene lotes).
+export function canDeleteSecurity(data: { positions: Position[] }, securityId: string): boolean {
+  return !positionOf(data, securityId)
+}
+
+// Solo se oculta un valor con operaciones pasadas y sin posición abierta.
+export function canHideSecurity(data: { positions: Position[] }, securityId: string): boolean {
+  const p = positionOf(data, securityId)
+  return !!p && !isOpen(p)
+}
+
+// Tipo de valor según Yahoo (EQUITY, ETF). Los ETC Yahoo los da como uno u otro: se eligen a mano.
+export function kindFromQuoteType(quoteType: string | null | undefined): SecurityKind | null {
+  if (quoteType === 'EQUITY') return 'stock'
+  if (quoteType === 'ETF') return 'etf'
+  return null
+}
+
 // --- Formatos antiguos ---
 // Cada versión se convierte a la siguiente hasta llegar a la actual. Las conversiones solo añaden
 // datos; la forma final se comprueba después, en el proceso principal.
 
 // Formato 2 (0.1.25-0.1.26): las posiciones no tenían ISIN.
+// Formato 6 (0.1.33-0.1.35): sin valores; la posición era el valor.
+type PositionV6 = Omit<Position, 'securityId'>
+export interface PositionsFileV6 { schemaVersion: 6; positions: PositionV6[]; history: HistoryEntry[] }
+
+// Cada posición pasa a colgar de su propio valor, con sus datos (las que no tenían ISIN quedan
+// con el ISIN pendiente). El enlace lo hace `linkSecurities`.
+export function migratePositionsV6(old: PositionsFileV6, newId: () => string = defaultId): PositionsFile {
+  return linkSecurities({
+    schemaVersion: POSITIONS_SCHEMA_VERSION,
+    securities: [],
+    history: old.history ?? [],
+    positions: old.positions.map((p) => ({ ...p, securityId: '' }))
+  }, newId)
+}
+
 // Formato 5 (0.1.32): sin devoluciones de prima.
-type PositionV5 = Omit<Position, 'capitalReturns'>
+type PositionV5 = Omit<PositionV6, 'capitalReturns'>
 export interface PositionsFileV5 { schemaVersion: 5; positions: PositionV5[]; history: HistoryEntry[] }
 
-export function migratePositionsV5(old: PositionsFileV5): PositionsFile {
+export function migratePositionsV5(old: PositionsFileV5): PositionsFileV6 {
   return {
-    schemaVersion: POSITIONS_SCHEMA_VERSION,
+    schemaVersion: 6,
     history: old.history ?? [],
     positions: old.positions.map((p) => ({ ...p, capitalReturns: [] }))
   }

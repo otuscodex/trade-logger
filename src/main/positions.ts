@@ -13,6 +13,12 @@ import {
   migratePositionsV3,
   migratePositionsV4,
   migratePositionsV5,
+  migratePositionsV6,
+  linkSecurities,
+  canDeleteSecurity,
+  canHideSecurity,
+  positionOf,
+  SECURITY_KIND_LABEL,
   allocateCapitalReturn,
   heldOn,
   lotWithNegativeCost,
@@ -38,6 +44,11 @@ import {
   type PositionsFileV3,
   type PositionsFileV4,
   type PositionsFileV5,
+  type PositionsFileV6,
+  type Security,
+  type SecurityInput,
+  type SecurityKind,
+  type SecurityPatch,
   type CapitalReturnInput,
   type SplitInput,
   type Sale,
@@ -57,7 +68,7 @@ function dataFile(): string {
 
 function load(): PositionsFile {
   const file = dataFile()
-  if (!existsSync(file)) return { schemaVersion: POSITIONS_SCHEMA_VERSION, positions: [], history: [] }
+  if (!existsSync(file)) return { schemaVersion: POSITIONS_SCHEMA_VERSION, securities: [], positions: [], history: [] }
   const raw = JSON.parse(readFileSync(file, 'utf8')) as { schemaVersion?: unknown }
   if (typeof raw.schemaVersion === 'number' && raw.schemaVersion < POSITIONS_SCHEMA_VERSION) {
     // Formato antiguo: se guarda tal cual al lado y se convierte una sola vez.
@@ -68,7 +79,7 @@ function load(): PositionsFile {
     return migrated
   }
   const parsed = raw as PositionsFile
-  if (parsed.schemaVersion !== POSITIONS_SCHEMA_VERSION || !Array.isArray(parsed.positions)) {
+  if (parsed.schemaVersion !== POSITIONS_SCHEMA_VERSION || !Array.isArray(parsed.positions) || !Array.isArray(parsed.securities)) {
     throw new UserError('El fichero de posiciones tiene un formato que esta versión no entiende.')
   }
   parsed.history ??= []
@@ -77,6 +88,7 @@ function load(): PositionsFile {
 
 // Escritura atómica: primero a un temporal y luego se renombra. Se guarda copia de la versión anterior.
 function save(data: PositionsFile): void {
+  linkSecurities(data, randomUUID)
   const file = dataFile()
   const tmp = `${file}.tmp`
   writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8')
@@ -90,8 +102,23 @@ function log(data: PositionsFile, position: Position, kind: HistoryKind, summary
     at: new Date().toISOString(),
     kind,
     positionId: position.id,
+    securityId: position.securityId || undefined,
     ticker: position.ticker,
     currency: position.currency,
+    summary
+  })
+}
+
+function logSecurity(data: PositionsFile, security: Security, kind: HistoryKind, summary: string): void {
+  const position = positionOf(data, security.id)
+  data.history.push({
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    kind,
+    positionId: position?.id ?? '',
+    securityId: security.id,
+    ticker: security.ticker,
+    currency: position?.currency ?? 'EUR',
     summary
   })
 }
@@ -162,6 +189,24 @@ function tickerText(value: unknown): string {
   return t
 }
 
+function requiredIsin(value: unknown): string {
+  const code = isin(value)
+  if (!code) throw new UserError('Falta el ISIN del valor.')
+  return code
+}
+
+const KINDS: SecurityKind[] = ['stock', 'etf', 'etc']
+function kind(value: unknown): SecurityKind {
+  if (typeof value === 'string' && (KINDS as string[]).includes(value)) return value as SecurityKind
+  throw new UserError('Elige el tipo de valor: acción, ETF o ETC.')
+}
+
+function findSecurity(data: PositionsFile, id: unknown): Security {
+  const s = data.securities.find((x) => x.id === id)
+  if (!s) throw new UserError('No encuentro ese valor.')
+  return s
+}
+
 function findPosition(data: PositionsFile, id: unknown): Position {
   const p = data.positions.find((x) => x.id === id)
   if (!p) throw new UserError('No encuentro esa posición.')
@@ -219,13 +264,31 @@ function buy(input: BuyInput): PositionsFile {
   const exchange = text(input.exchange ?? '', 'la bolsa', 40)
   const code = isin(input.isin)
   const data = load()
-  // El mismo valor es la misma posición: por ISIN si se conoce y, si no, por ticker y bolsa.
-  let position =
-    (code ? data.positions.find((p) => p.isin === code) : undefined) ??
-    data.positions.find((p) => p.ticker === ticker && p.exchange.toLowerCase() === exchange.toLowerCase())
-  if (position && code && position.isin && position.isin !== code) {
-    throw new UserError(`${ticker} ya está registrado con el ISIN ${position.isin}.`)
+  // El valor: el elegido, o el de ese ISIN o, si no hay ISIN, el de ese ticker y bolsa.
+  let security: Security | undefined =
+    (input.securityId ? findSecurity(data, input.securityId) : undefined) ??
+    (code ? data.securities.find((s) => s.isin === code) : undefined) ??
+    data.securities.find((s) => s.ticker === ticker && s.exchange.toLowerCase() === exchange.toLowerCase())
+  if (security && code && security.isin && security.isin !== code) {
+    throw new UserError(`${security.ticker} ya está registrado con el ISIN ${security.isin}.`)
   }
+  if (!security) {
+    // Un valor nuevo se añade a la lista de valores, y para eso necesita su ISIN.
+    security = {
+      id: randomUUID(),
+      isin: requiredIsin(input.isin),
+      ticker,
+      exchange,
+      name: text(input.name ?? '', 'el nombre', 80),
+      kind: input.kind && KINDS.includes(input.kind) ? input.kind : null,
+      hidden: false,
+      createdAt: new Date().toISOString()
+    }
+    data.securities.push(security)
+  } else if (code && !security.isin) {
+    security.isin = code
+  }
+  let position = positionOf(data, security.id)
   // Todo va en euros. Solo una posición antigua en otra divisa sigue en la suya.
   const cur = position?.currency ?? 'EUR'
   const lot: Lot = {
@@ -241,14 +304,14 @@ function buy(input: BuyInput): PositionsFile {
     assertFifoDate(position, lot.date)
     assertAfterSplits(position, lot.date, 'Una compra')
     assertAfterCapitalReturns(position, lot.date, 'Una compra')
-    if (code && !position.isin) position.isin = code
   } else {
     position = {
       id: randomUUID(),
-      ticker,
-      exchange,
-      name: text(input.name ?? '', 'el nombre', 80),
-      isin: code,
+      securityId: security.id,
+      ticker: security.ticker,
+      exchange: security.exchange,
+      name: security.name,
+      isin: security.isin,
       currency: cur,
       lots: [],
       sales: [],
@@ -260,6 +323,7 @@ function buy(input: BuyInput): PositionsFile {
     data.positions.push(position)
   }
   position.lots.push(lot)
+  linkSecurities(data, randomUUID) // copia los datos del valor y lo vuelve a mostrar si estaba oculto
   log(data, position, 'buy',
     `Compra de ${sharesText(lot.quantity)} a ${money(lot.price, cur)} el ${fmt(lot.date)} (comisión ${money(lot.fee, cur)}).`)
   save(data)
@@ -549,42 +613,117 @@ function undoLastSplit(positionId: string): PositionsFile {
   return data
 }
 
-// Corrige los datos del valor: ticker de donde sale el precio, bolsa, nombre e ISIN.
+// Corrige los datos del valor desde su posición.
 function updatePosition(positionId: string, patch: PositionPatch): PositionsFile {
   const data = load()
   const position = findPosition(data, positionId)
+  return updateSecurity(position.securityId, patch, data)
+}
+
+// --- Valores ---
+
+// Añade un valor a la lista de valores en seguimiento, sin operaciones.
+function addSecurity(input: SecurityInput): PositionsFile {
+  const data = load()
+  const code = requiredIsin(input?.isin)
+  const ticker = tickerText(input.ticker)
+  const exchange = text(input.exchange ?? '', 'la bolsa', 40)
+  const existing = data.securities.find((s) => s.isin === code)
+  if (existing) throw new UserError(`${existing.name || existing.ticker} ya está en tus valores.`)
+  if (data.securities.some((s) => s.ticker === ticker && s.exchange.toLowerCase() === exchange.toLowerCase())) {
+    throw new UserError(`Ya hay otro valor con el ticker ${ticker}.`)
+  }
+  const security: Security = {
+    id: randomUUID(),
+    isin: code,
+    ticker,
+    exchange,
+    name: text(input.name ?? '', 'el nombre', 80),
+    kind: kind(input.kind),
+    hidden: false,
+    createdAt: new Date().toISOString()
+  }
+  data.securities.push(security)
+  logSecurity(data, security, 'add-security',
+    `Se añadió ${security.name || security.ticker} (${code}) a los valores, como ${SECURITY_KIND_LABEL[security.kind!]}.`)
+  save(data)
+  return data
+}
+
+// Corrige los datos del valor: ticker de donde sale el precio, bolsa, nombre, ISIN y tipo.
+function updateSecurity(securityId: string, patch: SecurityPatch, data = load()): PositionsFile {
+  const security = findSecurity(data, securityId)
+  const position = positionOf(data, security.id)
   const changes: string[] = []
-  const nextTicker = patch.ticker !== undefined ? tickerText(patch.ticker) : position.ticker
-  const nextExchange = patch.exchange !== undefined ? text(patch.exchange, 'la bolsa', 40) : position.exchange
-  if (nextTicker !== position.ticker || nextExchange !== position.exchange) {
-    const clash = data.positions.find(
-      (p) => p.id !== position.id && p.ticker === nextTicker && p.exchange.toLowerCase() === nextExchange.toLowerCase()
+  const nextTicker = patch.ticker !== undefined ? tickerText(patch.ticker) : security.ticker
+  const nextExchange = patch.exchange !== undefined ? text(patch.exchange, 'la bolsa', 40) : security.exchange
+  if (nextTicker !== security.ticker || nextExchange !== security.exchange) {
+    const clash = data.securities.find(
+      (s) => s.id !== security.id && s.ticker === nextTicker && s.exchange.toLowerCase() === nextExchange.toLowerCase()
     )
-    if (clash) throw new UserError(`Ya hay otra posición con ${nextTicker}.`)
-    if (nextTicker !== position.ticker) changes.push(`ticker ${position.ticker} → ${nextTicker}`)
-    if (nextExchange !== position.exchange) changes.push(`bolsa ${position.exchange || '—'} → ${nextExchange || '—'}`)
-    position.ticker = nextTicker
-    position.exchange = nextExchange
+    if (clash) throw new UserError(`Ya hay otro valor con ${nextTicker}.`)
+    if (nextTicker !== security.ticker) changes.push(`ticker ${security.ticker} → ${nextTicker}`)
+    if (nextExchange !== security.exchange) changes.push(`bolsa ${security.exchange || '—'} → ${nextExchange || '—'}`)
+    security.ticker = nextTicker
+    security.exchange = nextExchange
   }
   if (patch.name !== undefined) {
     const n = text(patch.name, 'el nombre', 80)
-    if (n !== position.name) {
-      changes.push(`nombre «${position.name}» → «${n}»`)
-      position.name = n
+    if (n !== security.name) {
+      changes.push(`nombre «${security.name}» → «${n}»`)
+      security.name = n
     }
   }
   if (patch.isin !== undefined) {
-    const code = isin(patch.isin)
-    if (code !== position.isin) {
-      if (code && data.positions.some((p) => p.id !== position.id && p.isin === code)) {
-        throw new UserError(`Ya hay otra posición con el ISIN ${code}.`)
+    // Un valor con ISIN no puede quedarse sin él; solo los antiguos lo tienen pendiente.
+    const code = security.isin ? requiredIsin(patch.isin) : isin(patch.isin)
+    if (code !== security.isin) {
+      if (code && data.securities.some((s) => s.id !== security.id && s.isin === code)) {
+        throw new UserError(`Ya hay otro valor con el ISIN ${code}.`)
       }
-      changes.push(`ISIN ${position.isin ?? '—'} → ${code ?? '—'}`)
-      position.isin = code
+      changes.push(`ISIN ${security.isin ?? '—'} → ${code ?? '—'}`)
+      security.isin = code
+    }
+  }
+  if (patch.kind !== undefined) {
+    const k = patch.kind === null ? null : kind(patch.kind)
+    if (k !== security.kind) {
+      changes.push(`tipo ${security.kind ? SECURITY_KIND_LABEL[security.kind] : '—'} → ${k ? SECURITY_KIND_LABEL[k] : '—'}`)
+      security.kind = k
     }
   }
   if (changes.length === 0) return data
-  log(data, position, 'edit-position', `Corrección del valor: ${changes.join(', ')}.`)
+  linkSecurities(data, randomUUID)
+  if (position) log(data, position, 'edit-position', `Corrección del valor: ${changes.join(', ')}.`)
+  else logSecurity(data, security, 'edit-security', `Corrección del valor: ${changes.join(', ')}.`)
+  save(data)
+  return data
+}
+
+function setSecurityHidden(securityId: string, hidden: boolean): PositionsFile {
+  const data = load()
+  const security = findSecurity(data, securityId)
+  if (hidden === security.hidden) return data
+  if (hidden && !canHideSecurity(data, security.id)) {
+    throw new UserError(positionOf(data, security.id)
+      ? 'Tienes una posición abierta en este valor: no se puede ocultar.'
+      : 'Este valor no tiene operaciones: en lugar de ocultarlo, puedes eliminarlo.')
+  }
+  security.hidden = hidden
+  logSecurity(data, security, hidden ? 'hide-security' : 'show-security',
+    hidden ? `Se ocultó ${security.name || security.ticker} de la lista de valores.` : `${security.name || security.ticker} vuelve a la lista de valores.`)
+  save(data)
+  return data
+}
+
+function deleteSecurity(securityId: string): PositionsFile {
+  const data = load()
+  const security = findSecurity(data, securityId)
+  if (!canDeleteSecurity(data, security.id)) {
+    throw new UserError('Este valor tiene operaciones: no se puede eliminar. Si ya no tienes posición abierta, puedes ocultarlo.')
+  }
+  data.securities = data.securities.filter((s) => s.id !== security.id)
+  logSecurity(data, security, 'delete-security', `Se eliminó ${security.name || security.ticker} (${security.isin ?? 'sin ISIN'}) de los valores.`)
   save(data)
   return data
 }
@@ -694,10 +833,22 @@ const capitalReturnV6 = (c: any): boolean =>
   !!c && str(c.id) && str(c.date) && num(c.amount) && c.amount > 0 &&
   Array.isArray(c.allocations) && c.allocations.every((a: any) => !!a && str(a.lotId) && num(a.amount))
 
+const capitalReturnsV6 = (p: any): boolean => splitsV5(p) && Array.isArray(p.capitalReturns) && p.capitalReturns.every(capitalReturnV6)
+
+function isPositionsFileV6(x: unknown): x is PositionsFileV6 {
+  const f = x as PositionsFileV6
+  return !!f && f.schemaVersion === 6 && baseShape(f, () => true, saleV2, capitalReturnsV6)
+}
+
+const securityV7 = (s: any): boolean =>
+  !!s && str(s.id) && (s.isin === null || str(s.isin)) && str(s.ticker) && str(s.exchange) && str(s.name) &&
+  (s.kind === null || ['stock', 'etf', 'etc'].includes(s.kind)) && typeof s.hidden === 'boolean' && str(s.createdAt)
+
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile
   return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
-    baseShape(f, () => true, saleV2, (p) => splitsV5(p) && Array.isArray(p.capitalReturns) && p.capitalReturns.every(capitalReturnV6))
+    Array.isArray(f.securities) && f.securities.every(securityV7) &&
+    baseShape(f, () => true, saleV2, (p) => capitalReturnsV6(p) && str(p.securityId))
 }
 
 // Valida un fichero (formato actual o antiguo) y lo devuelve en el formato actual, o null si no vale.
@@ -709,7 +860,8 @@ export function parsePositionsFile(x: unknown): PositionsFile | null {
   if (isPositionsFileV3(f)) f = migratePositionsV3(f)
   if (isPositionsFileV4(f)) f = migratePositionsV4(f)
   if (isPositionsFileV5(f)) f = migratePositionsV5(f)
-  return isPositionsFile(f) ? f : null
+  if (isPositionsFileV6(f)) f = migratePositionsV6(f, randomUUID)
+  return isPositionsFile(f) ? linkSecurities(f, randomUUID) : null
 }
 
 // Sustituye positions.json (por una copia restaurada o una importación), guardando antes el actual al lado.
@@ -748,6 +900,10 @@ export function registerPositionsIpc(): void {
   )
   ipcMain.handle('positions:add-split', (_e, input: SplitInput) => run(() => addSplit(input)))
   ipcMain.handle('positions:undo-split', (_e, positionId: string) => run(() => undoLastSplit(positionId)))
+  ipcMain.handle('securities:add', (_e, input: SecurityInput) => run(() => addSecurity(input)))
+  ipcMain.handle('securities:update', (_e, securityId: string, patch: SecurityPatch) => run(() => updateSecurity(securityId, patch ?? {})))
+  ipcMain.handle('securities:set-hidden', (_e, securityId: string, hidden: boolean) => run(() => setSecurityHidden(securityId, hidden === true)))
+  ipcMain.handle('securities:delete', (_e, securityId: string) => run(() => deleteSecurity(securityId)))
   ipcMain.handle('positions:delete-lot', (_e, positionId: string, lotId: string) =>
     run(() => deleteLot(positionId, lotId))
   )

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import YahooFinance from 'yahoo-finance2'
 import { getPaths } from './workspace'
-import type { PriceQuote, PricesState, RateResult, SearchResult, SecurityMatch } from '../shared/prices'
+import type { DetailsResult, PriceQuote, PricesState, RateResult, SearchResult, SecurityDetails, SecurityMatch } from '../shared/prices'
 import type { HistoryPoint, HistoryResult } from '../shared/history'
 
 // Precios aproximados (con unos 15 minutos de retraso) desde Yahoo Finance, y tipos de
@@ -54,6 +54,7 @@ function toQuote(q: Record<string, unknown>): PriceQuote | null {
   if (typeof symbol !== 'string' || typeof raw !== 'number' || typeof cur !== 'string') return null
   const { price, currency } = normalize(raw, cur)
   const time = q['regularMarketTime']
+  const change = q['regularMarketChangePercent']
   return {
     symbol,
     name: String(q['longName'] ?? q['shortName'] ?? ''),
@@ -61,6 +62,7 @@ function toQuote(q: Record<string, unknown>): PriceQuote | null {
     quoteType: String(q['quoteType'] ?? ''),
     currency,
     price,
+    changePct: typeof change === 'number' && Number.isFinite(change) ? change : null,
     marketTime: time instanceof Date ? time.toISOString() : null,
     fetchedAt: new Date().toISOString()
   }
@@ -155,15 +157,86 @@ async function search(query: string): Promise<SearchResult> {
   }
 }
 
+// --- Datos básicos de un valor ---
+
+const detailsCache = new Map<string, { at: number; result: DetailsResult }>()
+
+// Cotización con variación del día y rango de 52 semanas y, si Yahoo los tiene, sector (acciones)
+// o categoría (ETF). Se guarda 5 minutos en memoria.
+async function details(symbol: string): Promise<DetailsResult> {
+  const s = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
+  if (!/^[A-Z0-9.\-=^]{1,20}$/.test(s)) return { ok: false, error: 'Ticker no válido.' }
+  const cached = detailsCache.get(s)
+  if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.result
+  try {
+    const q = (await yf.quote(s, {}, { validateResult: false })) as unknown as Record<string, unknown> | undefined
+    if (!q || typeof q['currency'] !== 'string') return { ok: false, error: `Yahoo no tiene datos de ${s}.` }
+    const rawCur = String(q['currency'])
+    const sub = SUBUNITS[rawCur]
+    const factor = sub ? sub.factor : 1
+    const currency = sub ? sub.currency : rawCur.toUpperCase()
+    const n = (k: string, scale = true): number | null => {
+      const v = q[k]
+      return typeof v === 'number' && Number.isFinite(v) ? (scale ? v / factor : v) : null
+    }
+    const quoteType = String(q['quoteType'] ?? '')
+    let sector: string | null = null
+    let industry: string | null = null
+    let category: string | null = null
+    try {
+      const modules = quoteType === 'EQUITY' ? ['assetProfile'] : ['fundProfile']
+      const summary = (await yf.quoteSummary(s, { modules: modules as never }, { validateResult: false })) as unknown as Record<string, Record<string, unknown> | undefined>
+      const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+      sector = text(summary?.assetProfile?.['sector'])
+      industry = text(summary?.assetProfile?.['industry'])
+      category = text(summary?.fundProfile?.['categoryName'])
+    } catch (err) {
+      console.error('[details:summary]', err)
+    }
+    const price = n('regularMarketPrice')
+    let eurPrice: number | null = currency === 'EUR' ? price : null
+    if (price !== null && currency !== 'EUR') {
+      const rates = await eurRates([currency])
+      eurPrice = rates[currency] ? price * rates[currency] : null
+    }
+    const time = q['regularMarketTime']
+    const d: SecurityDetails = {
+      symbol: String(q['symbol'] ?? s),
+      name: String(q['longName'] ?? q['shortName'] ?? ''),
+      exchange: String(q['fullExchangeName'] ?? q['exchange'] ?? ''),
+      quoteType,
+      currency,
+      price,
+      eurPrice,
+      change: n('regularMarketChange'),
+      changePct: n('regularMarketChangePercent', false),
+      high52: n('fiftyTwoWeekHigh'),
+      low52: n('fiftyTwoWeekLow'),
+      marketCap: n('marketCap', false),
+      sector,
+      industry,
+      category,
+      marketTime: time instanceof Date ? time.toISOString() : null
+    }
+    const result: DetailsResult = { ok: true, details: d }
+    detailsCache.set(s, { at: Date.now(), result })
+    return result
+  } catch (err) {
+    console.error('[details]', err)
+    return { ok: false, error: 'No se pudieron consultar los datos del valor. Revisa la conexión.' }
+  }
+}
+
 // --- Histórico para el gráfico de evolución ---
 
 // En memoria durante la sesión: se pide como mucho una vez por ticker, fecha de inicio y día.
 const historyCache = new Map<string, HistoryResult>()
 
 type ChartResult = { meta?: { currency?: string }; quotes?: { date: Date | string; close: number | null }[] }
+type Interval = '1d' | '1wk'
 
-async function chart(symbol: string, start: Date): Promise<ChartResult> {
-  return (await yf.chart(symbol, { period1: start, interval: '1d', return: 'array' }, { validateResult: false })) as unknown as ChartResult
+async function chart(symbol: string, start: Date, interval: Interval = '1d'): Promise<ChartResult> {
+  return (await yf.chart(symbol, { period1: start, interval, return: 'array' }, { validateResult: false })) as unknown as ChartResult
 }
 
 const closes = (r: ChartResult, factor = 1): HistoryPoint[] =>
@@ -173,20 +246,22 @@ const closes = (r: ChartResult, factor = 1): HistoryPoint[] =>
 
 // Cierres diarios en la divisa pedida. Si el valor cotiza en otra y se piden euros, cada cierre se
 // pasa a euros con el cambio de Yahoo de ese día (o del último día anterior con dato).
-async function history(symbol: string, from: string, target = 'EUR'): Promise<HistoryResult> {
+// Para periodos largos (5 años o más) basta un cierre por semana.
+async function history(symbol: string, from: string, target = 'EUR', step: unknown = '1d'): Promise<HistoryResult> {
   const s = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
   const want = typeof target === 'string' && /^[A-Z]{3}$/.test(target) ? target : 'EUR'
+  const interval: Interval = step === '1wk' ? '1wk' : '1d'
   if (!/^[A-Z0-9.\-=^]{1,20}$/.test(s) || typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
     return { ok: false, error: 'Datos no válidos.' }
   }
-  const key = `${s}:${from}:${want}:${new Date().toISOString().slice(0, 10)}`
+  const key = `${s}:${from}:${want}:${interval}:${new Date().toISOString().slice(0, 10)}`
   const cached = historyCache.get(key)
   if (cached) return cached
   try {
     // Un par de días antes de la primera compra, para que la línea empiece en ella.
     const start = new Date(`${from}T00:00:00Z`)
     start.setUTCDate(start.getUTCDate() - 3)
-    const r = await chart(s, start)
+    const r = await chart(s, start, interval)
     const raw = r?.meta?.currency ?? ''
     const sub = SUBUNITS[raw]
     const currency = sub ? sub.currency : raw.toUpperCase()
@@ -268,7 +343,8 @@ export function registerPricesIpc(): void {
   ipcMain.handle('prices:get', () => ({ quotes: readCache(), error: lastError }) satisfies PricesState)
   ipcMain.handle('prices:refresh', (_e, symbols: unknown) => refresh(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
   ipcMain.handle('prices:lookup', (_e, symbol: string) => lookup(symbol))
-  ipcMain.handle('prices:history', (_e, symbol: string, from: string, target: string) => history(symbol, from, target))
+  ipcMain.handle('prices:history', (_e, symbol: string, from: string, target: string, interval: unknown) => history(symbol, from, target, interval))
+  ipcMain.handle('prices:details', (_e, symbol: string) => details(symbol))
   ipcMain.handle('prices:search', (_e, query: string) => search(query))
   ipcMain.handle('fx:ecb', (_e, currency: string, date: string) => ecbRate(currency, date))
 }

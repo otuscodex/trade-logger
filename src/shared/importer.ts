@@ -313,6 +313,7 @@ export function buildImport(
       const sec = options.securities[isin]
       p = {
         id: newId(),
+        securityId: '', // lo enlaza con su valor el proceso principal al guardar
         ticker: (sec?.ticker || isin).toUpperCase(),
         exchange: sec?.exchange ?? '',
         name: (sec?.name || names.get(isin) || isin).slice(0, 80),

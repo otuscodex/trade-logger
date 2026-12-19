@@ -5,7 +5,7 @@ import { basename } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { readApiKey } from './secrets'
 import { getPaths } from './workspace'
-import { parsePositionsFile, replacePositions, type PositionsResult } from './positions'
+import { listPositions, parsePositionsFile, replacePositions, type PositionsResult } from './positions'
 import { readXlsx, XlsxError } from './xlsx'
 import {
   buildImport,
@@ -312,7 +312,11 @@ function apply(input: unknown): ApplyImportResult {
   const build = buildImport(pending, { sheets, holdings }, movements as ImportMovement[], { fee: Math.round(fee * 100) / 100, securities, today: today() }, randomUUID)
   if (build.errors > 0) return { ok: false, error: `La importación tiene ${build.errors} ${build.errors === 1 ? 'error' : 'errores'}. Corrígelos o descarta esas filas.` }
   if (build.positions.length === 0) return { ok: false, error: 'No hay nada que importar.' }
-  const data = parsePositionsFile({ schemaVersion: POSITIONS_SCHEMA_VERSION, positions: build.positions, history: build.history } satisfies PositionsFile)
+  // Se sustituyen las operaciones, pero se conservan los valores en seguimiento: las posiciones
+  // importadas se enlazan con el valor de su ISIN, si ya está, o crean el suyo.
+  const current = listPositions()
+  const kept = current.ok ? current.data.securities : []
+  const data = parsePositionsFile({ schemaVersion: POSITIONS_SCHEMA_VERSION, securities: kept, positions: build.positions, history: build.history } satisfies PositionsFile)
   if (!data) return { ok: false, error: 'El resultado de la importación no es válido.' }
   try {
     const previous = replacePositions(data, 'importar')
