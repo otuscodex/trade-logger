@@ -6,6 +6,10 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Añadir valores con el intérprete.** Escribe «añade Tesla como valor» y la app te lleva a Valores
+  con la búsqueda hecha. Si está claro cuál es, solo tienes que pulsarlo; si no, eliges entre los que
+  más se parecen.
+
 - **Buscar valores por nombre.** Al añadir un valor ya no hace falta saber el ISIN: escribe
   «Tesla» y te muestro los que más se parecen, con su ISIN comprobado y la bolsa recomendada para el
   precio en euros. Si tienes el ISIN, sigue siendo la forma más precisa. Necesita la clave de Claude

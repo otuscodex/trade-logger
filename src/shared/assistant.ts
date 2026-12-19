@@ -31,6 +31,7 @@ export type Proposal =
   | { kind: 'capital-return'; positionId: string; date: string | null; amount: number | null }
   | { kind: 'delete-lot'; positionId: string; lotId: string }
   | { kind: 'undo-sale'; positionId: string }
+  | { kind: 'add-security'; query: string } // nombre o ISIN del valor a seguir
 
 export type InterpretResult =
   | { ok: true; proposal: Proposal; note: string | null }
