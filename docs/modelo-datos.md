@@ -10,6 +10,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 | `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos, devoluciones de prima, splits e historial | `schemaVersion: 6` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
+| `positions.json.antes-de-importar-…` | Carpeta de datos | Posiciones que había antes de importar un historial desde Excel | — |
 | `positions.json.vN-…` | Carpeta de datos | El fichero en un formato antiguo N, guardado tal cual antes de convertirlo al actual | `schemaVersion: N` |
 | `prices-cache.json` | Carpeta de datos | Última cotización conocida de cada ticker | Sin versión |
 | `settings.json` | Carpeta de datos | Ajustes de la app | `schemaVersion: 1` |
@@ -139,7 +140,7 @@ el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir c
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split`, `capital-return`, `delete-capital-return` | Tipo de operación |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split`, `capital-return`, `delete-capital-return`, `import` | Tipo de operación |
 | `positionId` | texto | Posición afectada |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
@@ -175,6 +176,10 @@ se comprueba en la forma de su versión:
 
 Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.
+
+Una importación desde Excel no añade campos: crea posiciones, lotes, ventas, dividendos (con
+`gross: null`) y devoluciones de prima normales, y una entrada `import` del historial por valor. El
+libro y la interpretación de Claude solo viven en memoria hasta aceptar o cancelar; no se guardan.
 
 ## `prices-cache.json`
 

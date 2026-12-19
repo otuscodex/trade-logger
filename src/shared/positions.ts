@@ -100,6 +100,7 @@ export type HistoryKind =
   | 'dividend' | 'edit-dividend' | 'delete-dividend'
   | 'split' | 'undo-split'
   | 'capital-return' | 'delete-capital-return'
+  | 'import'
 
 export interface HistoryEntry {
   id: string
@@ -307,6 +308,20 @@ export function allocateCapitalReturn(position: Position, date: string, amount: 
     const cents = i === held.length - 1 ? left : Math.round((amount * 100 * x.shares) / total)
     left -= cents
     return { lotId: x.lotId, amount: cents / 100 }
+  })
+}
+
+// El primer lote cuyo coste por acción quedaría negativo con las devoluciones de la posición: lo que
+// supere el coste no es devolución de prima, sino rendimiento.
+export function lotWithNegativeCost(position: Position): Lot | undefined {
+  return position.lots.find((lot) => {
+    let perShare = lot.price + lot.fee / lot.quantity
+    for (const cr of position.capitalReturns) {
+      const a = cr.allocations.find((x) => x.lotId === lot.id)
+      const held = a ? heldOn(position, lot.id, cr.date) : 0
+      if (a && held > 0) perShare -= a.amount / held
+    }
+    return perShare < -1e-9
   })
 }
 

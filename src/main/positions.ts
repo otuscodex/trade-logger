@@ -15,6 +15,7 @@ import {
   migratePositionsV5,
   allocateCapitalReturn,
   heldOn,
+  lotWithNegativeCost,
   applySplit,
   lastSplit,
   splitLabel,
@@ -449,16 +450,9 @@ function addCapitalReturn(input: CapitalReturnInput): PositionsFile {
   if (allocations.length === 0) throw new UserError(`El ${fmt(d)} no tenías acciones de ${position.ticker}.`)
   // El coste de adquisición no puede quedar negativo: lo que lo supere sería rendimiento, no devolución.
   const trial = { ...position, capitalReturns: [...position.capitalReturns, { id: 'nuevo', date: d, amount: value, allocations }] }
-  for (const lot of position.lots) {
-    let perShare = lot.price + lot.fee / lot.quantity
-    for (const cr of trial.capitalReturns) {
-      const a = cr.allocations.find((x) => x.lotId === lot.id)
-      const held = a ? heldOn(trial, lot.id, cr.date) : 0
-      if (a && held > 0) perShare -= a.amount / held
-    }
-    if (perShare < -1e-9) {
-      throw new UserError(`La devolución deja negativo el coste del lote del ${fmt(lot.date)}. Lo que supere el coste no es devolución de prima: regístralo como dividendo.`)
-    }
+  const negative = lotWithNegativeCost(trial)
+  if (negative) {
+    throw new UserError(`La devolución deja negativo el coste del lote del ${fmt(negative.date)}. Lo que supere el coste no es devolución de prima: regístralo como dividendo.`)
   }
   position.capitalReturns.push({ id: randomUUID(), date: d, amount: value, allocations })
   position.capitalReturns.sort((a, b) => a.date.localeCompare(b.date))
@@ -718,12 +712,12 @@ export function parsePositionsFile(x: unknown): PositionsFile | null {
   return isPositionsFile(f) ? f : null
 }
 
-// Sustituye positions.json por el de una copia, guardando antes el actual al lado.
-export function replacePositions(data: PositionsFile): string | null {
+// Sustituye positions.json (por una copia restaurada o una importación), guardando antes el actual al lado.
+export function replacePositions(data: PositionsFile, reason: 'restaurar' | 'importar' = 'restaurar'): string | null {
   const file = dataFile()
   let previous: string | null = null
   if (existsSync(file)) {
-    previous = `${file}.antes-de-restaurar-${new Date().toISOString().replace(/[:.]/g, '-')}`
+    previous = `${file}.antes-de-${reason}-${new Date().toISOString().replace(/[:.]/g, '-')}`
     copyFileSync(file, previous)
   }
   save(data)

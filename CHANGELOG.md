@@ -6,6 +6,11 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Importar tu historial desde Excel.** Elige el Excel donde llevas tus operaciones y Claude lo
+  interpreta fila a fila. Antes de guardar nada ves la relación completa: cada fila del Excel con lo
+  que se ha entendido, el precio y la comisión deducidos y los avisos, para revisarla, corregirla o
+  descartarla. La app comprueba además que tus acciones cuadran con los saldos del Excel. Está en
+  Ajustes, «Tus datos».
 - **Devoluciones de prima.** Si una empresa te devuelve prima de emisión o capital, regístralo en
   su posición con la fecha y el importe. No cuenta como dividendo: reduce lo que te costaron las
   acciones que tenías ese día, y el informe fiscal lo tiene en cuenta cuando las vendes. Antes de

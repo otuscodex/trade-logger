@@ -10,25 +10,13 @@ Ninguna por ahora.
 
 ## Propuestas
 
-Para reconstruir el histórico del propietario (operaciones desde 2025 en un bróker que opera siempre
-en euros) y usar la app para la declaración. En este orden:
-
-1. **Importar el histórico desde un Excel con Claude.** El proceso principal lee el `.xlsx` y envía
-   sus filas a Claude, que devuelve cada movimiento clasificado (compra, venta, dividendo o ignorar)
-   con fecha, ISIN, acciones e importe neto. Claude no calcula: la app deduce precio y comisión,
-   reconstruye el FIFO y comprueba que las acciones finales de cada ISIN cuadran con el extracto.
-   **Antes de guardar nada, la app muestra la relación completa de lo interpretado** para que el
-   usuario la puntee: una fila por movimiento con la fila del fichero de la que sale, cómo se ha
-   interpretado (tipo, fecha, valor, acciones, importe, precio y comisión deducidos) y sus avisos.
-   Cada fila se puede marcar como revisada, corregir o descartar, y lo que se ignora (por ejemplo,
-   correcciones del bróker) aparece también, con el motivo. Incluye la confirmación de cada ISIN con
-   su ticker y el cuadre de acciones por valor. Solo al aceptar se guarda todo de una vez, con copia
-   de seguridad previa; el historial marca lo importado. Casos vistos: planes de ahorro (sin comisión),
-   adjudicación de una OPV con reserva y reembolso (un único lote al coste efectivo) y correcciones
-   del bróker que se anulan entre sí (se ignoran). Coste estimado: menos de 1 $ por importación.
+Ninguna por ahora.
 
 ## Ideas para más adelante
 
+- Importar desde Excel **añadiendo** a lo ya registrado (hoy la importación sustituye los datos).
+- Completar en bloque el bruto y las retenciones de los dividendos importados (el Excel solo da el
+  neto), por ejemplo a partir del extracto anual del bróker.
 - Importar directamente capturas o PDFs del bróker con Claude.
 - **Versionado del modelo de datos** (por definir): una política general para numerar los cambios
   del modelo y migrar los datos. Ya existe la primera conversión (`positions.json` 1 → 2, en la

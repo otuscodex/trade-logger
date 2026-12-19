@@ -7,7 +7,7 @@ import ThemePicker from './components/ThemePicker'
 import DataCard from './DataCard'
 import { numberToInput, parseNumber } from './format'
 
-export default function Settings({ settings, onChange, onRestored }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void; onRestored: () => void }) {
+export default function Settings({ settings, onChange, onRestored, onImport }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void; onRestored: () => void; onImport: () => void }) {
   const api = window.trades
   const [status, setStatus] = useState<KeyStatus | null>(null)
   const [key, setKey] = useState('')
@@ -93,12 +93,13 @@ export default function Settings({ settings, onChange, onRestored }: { settings:
           <li><ShieldCheck size={14} /> Se guarda en el Administrador de credenciales de Windows, cifrada con tu usuario. Nunca en ficheros ni en la carpeta de datos.</li>
           <li><ShieldCheck size={14} /> Solo el proceso interno de la app la lee; la interfaz nunca la ve completa.</li>
           <li><ShieldCheck size={14} /> A Anthropic solo se envía la frase y tus posiciones (tickers, ISIN, lotes, fechas, precios y comisiones) y las 5 últimas entradas del historial, para que pueda corregir lo último.</li>
+          <li><ShieldCheck size={14} /> Al importar un historial desde Excel, se envía el contenido de las hojas visibles del libro, nunca el nombre ni la ruta del fichero.</li>
         </ul>
       </Card>
 
       <FeeCard value={settings.defaultFee} onChange={(defaultFee) => onChange({ defaultFee })} />
 
-      <DataCard onRestored={onRestored} />
+      <DataCard onRestored={onRestored} onImport={onImport} />
 
       <Card className="settings-card">
         <div className="settings-header">
