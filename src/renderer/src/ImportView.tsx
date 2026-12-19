@@ -207,18 +207,21 @@ function Review({
     [movements]
   )
 
-  // Busca en Yahoo el ticker de cada ISIN, uno detrás de otro, y propone el primero.
+  // Busca en Yahoo el ticker de cada ISIN, uno detrás de otro, y propone el primero. Cada ISIN se
+  // busca una sola vez, aunque cambien los movimientos mientras tanto.
   const searched = useRef(new Set<string>())
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
+  const isinKey = isins.join(',')
   useEffect(() => {
-    let cancelled = false
     const run = async (): Promise<void> => {
       for (const isin of isins) {
-        if (cancelled || searched.current.has(isin)) continue
+        if (searched.current.has(isin)) continue
         searched.current.add(isin)
         setMatches((m) => ({ ...m, [isin]: 'loading' }))
-        const r = await api.searchSecurities(isin)
-        if (cancelled) return
-        const found = r.ok ? r.matches : null
+        const r = await api.searchSecurities(isin).catch(() => null)
+        if (!mounted.current) return
+        const found = r && r.ok ? r.matches : null
         setMatches((m) => ({ ...m, [isin]: found ?? 'error' }))
         if (found && found.length) {
           setSecurities((s) => (s[isin] ? s : { ...s, [isin]: { ticker: found[0].symbol, exchange: found[0].exchange, name: '' } }))
@@ -226,8 +229,7 @@ function Review({
       }
     }
     run()
-    return () => { cancelled = true }
-  }, [isins])
+  }, [isinKey])
 
   const build = useMemo(() => {
     let n = 0
