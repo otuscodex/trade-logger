@@ -700,3 +700,23 @@ Petición del propietario tras probar la búsqueda en la Beta.
 **Cómo.** `searchByName` en `src/main/securitySearch.ts` y el diálogo en
 `src/renderer/src/Securities.tsx` (`SearchResults`). Probado en el navegador con Yahoo y Claude
 simulados.
+
+## 2026-12-19 · Ficha del valor más clara (0.1.40)
+
+Petición del propietario tras probar la ficha en la Beta.
+
+**Decisiones.**
+- Fuera capitalización, sector, categoría, rango de 52 semanas y «bolsa y divisa». Quedan precio,
+  variación del día y tu posición, en tres columnas, con más información en cada una: precio en la
+  bolsa de origen, variación en euros por acción y en la posición, y valor y latente de lo abierto.
+- El ISIN solo dice el país emisor, no la bolsa. La bolsa principal se elige entre los tickers que
+  Yahoo da al buscar el ISIN: el de la bolsa de ese país (US: Nasdaq, NYSE…; ES: Madrid…) o, si no
+  hay, el primero. Se recuerda durante la sesión.
+- Precio, variación y gráfica de la ficha salen de esa bolsa, en euros, como pidió el propietario
+  (Nasdaq para Tesla, no Xetra). Las posiciones siguen con el ticker guardado.
+- La bolsa se muestra con nombre legible («Nasdaq» para NasdaqGS, GM y CM) en un chip junto al tipo.
+- Ya no se pide `quoteSummary` a Yahoo al abrir la ficha.
+
+**Cómo.** `details(symbol, isin)` y `pickPrimary` en `src/main/prices.ts`, `marketName` en
+`src/shared/prices.ts` y `SecurityDetail` en `src/renderer/src/Securities.tsx`. Probado en el
+navegador con datos simulados y la elección de bolsa con resultados de Yahoo inventados.

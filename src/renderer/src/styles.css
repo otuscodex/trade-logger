@@ -468,3 +468,5 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 
 .chosen { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
 .matches .link.small { align-self: flex-start; }
+.stats-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.stat-value .pct { font-size: inherit; font-weight: inherit; }
