@@ -17,7 +17,7 @@
 //   totales por país del ISIN (para la deducción por doble imposición). Un dividendo sin bruto se
 //   muestra, pero no suma en los totales.
 
-import { type Dividend, type Position, type Sale } from './positions'
+import { capitalReturned, type Dividend, type Position, type Sale } from './positions'
 
 // Nombres de los países más habituales en los ISIN; el resto se muestra con su código.
 const COUNTRIES: Record<string, string> = {
@@ -39,6 +39,7 @@ export interface TaxLotLine {
   lotQuantity: number // acciones que se compraron en el lote
   price: number
   fee: number // parte de la comisión de compra que corresponde a esas acciones
+  capitalReturned: number // devoluciones de prima que reducen el coste de esas acciones
   eurRate: number | null
   acquisitionEur: number | null
 }
@@ -127,9 +128,10 @@ function saleLine(position: Position, sale: Sale): TaxSaleLine {
     const l = position.lots.find((x) => x.id === part.lotId)
     if (!l) return []
     const fee = l.fee * (part.quantity / l.quantity)
-    const acq = toEur(part.quantity * l.price + fee, position.currency, l.eurRate)
+    const returned = capitalReturned(position, l.id, part.quantity, sale.date)
+    const acq = toEur(part.quantity * l.price + fee - returned, position.currency, l.eurRate)
     if (acq === null) warnings.push(`Falta el tipo BCE del lote comprado el ${l.date}.`)
-    return [{ date: l.date, quantity: part.quantity, lotQuantity: l.quantity, price: l.price, fee, eurRate: l.eurRate, acquisitionEur: acq === null ? null : round2(acq) }]
+    return [{ date: l.date, quantity: part.quantity, lotQuantity: l.quantity, price: l.price, fee, capitalReturned: returned, eurRate: l.eurRate, acquisitionEur: acq === null ? null : round2(acq) }]
   })
 
   const trans = toEur(shares * sale.price - sale.fee, position.currency, sale.eurRate)

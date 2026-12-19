@@ -7,7 +7,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos, splits e historial | `schemaVersion: 5` |
+| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos, devoluciones de prima, splits e historial | `schemaVersion: 6` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
 | `positions.json.vN-…` | Carpeta de datos | El fichero en un formato antiguo N, guardado tal cual antes de convertirlo al actual | `schemaVersion: N` |
@@ -22,12 +22,14 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 5
+├── schemaVersion: 6
 ├── positions: Position[]
 │   ├── lots: Lot[]          (cada compra)
 │   ├── sales: Sale[]        (cada venta)
 │   │   └── parts: SalePart[] (qué acciones salen de qué lote, por id)
 │   ├── dividends: Dividend[] (cada cobro)
+│   ├── capitalReturns: CapitalReturn[] (cada devolución de prima)
+│   │   └── allocations: CapitalReturnAllocation[] (parte de cada lote)
 │   └── splits: Split[]      (cada split o contrasplit)
 └── history: HistoryEntry[]  (apunta a su posición por id)
 ```
@@ -45,6 +47,7 @@ PositionsFile
 | `lots` | `Lot[]` | Lotes, abiertos y vendidos |
 | `sales` | `Sale[]` | Ventas, en orden cronológico |
 | `dividends` | `Dividend[]` | Dividendos cobrados, por fecha |
+| `capitalReturns` | `CapitalReturn[]` | Devoluciones de prima o de capital, por fecha |
 | `splits` | `Split[]` | Splits y contrasplits, en orden de fecha |
 | `createdAt` | fecha y hora ISO | Cuándo se creó la posición |
 
@@ -94,6 +97,27 @@ saca acciones de él.
 | `withholdingSpain` | número ≥ 0 | Retención española (0 si `gross` es `null`) |
 | `net` | número > 0 | Neto cobrado; con bruto, `gross − withholdingOrigin − withholdingSpain` |
 
+### CapitalReturn
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `id` | texto (UUID) | Identificador |
+| `date` | `AAAA-MM-DD` | Fecha de cobro |
+| `amount` | número > 0, a céntimos | Importe cobrado, en euros |
+| `allocations` | `CapitalReturnAllocation[]` | Cómo se repartió entre los lotes |
+
+### CapitalReturnAllocation
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `lotId` | texto | Lote que tenía acciones ese día |
+| `amount` | número, a céntimos | Parte del importe que le toca, en proporción a sus acciones; suman `amount` |
+
+Lo que resta a cada acción no se guarda: es `amount` entre las acciones que el lote tenía ese día
+(lo comprado menos lo vendido en ventas anteriores a la fecha), que se calcula al vuelo. Así un
+split posterior no obliga a cambiar nada. Por eso, mientras exista la devolución, no se puede
+añadir ni deshacer una venta anterior ni corregir o borrar los lotes que tienen parte.
+
 ### Split
 
 | Campo | Tipo | Descripción |
@@ -115,7 +139,7 @@ el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir c
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split` | Tipo de operación |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split`, `capital-return`, `delete-capital-return` | Tipo de operación |
 | `positionId` | texto | Posición afectada |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
@@ -138,6 +162,7 @@ el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir c
 | 3 | 0.1.27 | `isin` en cada posición. |
 | 4 | 0.1.29 | `dividends` en cada posición. |
 | 5 | 0.1.32 | `splits` en cada posición. |
+| 6 | 0.1.33 | `capitalReturns` en cada posición. |
 
 Al abrir un fichero en un formato antiguo, la app lo copia tal cual a
 `positions.json.v<N>-<fecha y hora>`, lo convierte paso a paso hasta el actual y lo guarda. Cada paso
@@ -146,6 +171,7 @@ se comprueba en la forma de su versión:
 - 2 → 3: `isin: null` en cada posición.
 - 3 → 4: `dividends: []` en cada posición.
 - 4 → 5: `splits: []` en cada posición.
+- 5 → 6: `capitalReturns: []` en cada posición.
 
 Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.

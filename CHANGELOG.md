@@ -6,6 +6,10 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Devoluciones de prima.** Si una empresa te devuelve prima de emisión o capital, regístralo en
+  su posición con la fecha y el importe. No cuenta como dividendo: reduce lo que te costaron las
+  acciones que tenías ese día, y el informe fiscal lo tiene en cuenta cuando las vendes. Antes de
+  guardar ves cómo se reparte entre tus lotes. También con el intérprete.
 - **Splits.** Si un valor hace un split (por ejemplo, 10 por 1) o un contrasplit, regístralo en su
   posición con la fecha y la proporción: las acciones y los precios se ajustan sin cambiar lo
   invertido ni los resultados. También con el intérprete, y se puede deshacer.

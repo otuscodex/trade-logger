@@ -28,6 +28,7 @@ export type Proposal =
       net: number | null
     }
   | { kind: 'split'; positionId: string; date: string | null; from: number | null; to: number | null }
+  | { kind: 'capital-return'; positionId: string; date: string | null; amount: number | null }
   | { kind: 'delete-lot'; positionId: string; lotId: string }
   | { kind: 'undo-sale'; positionId: string }
 

@@ -12,6 +12,9 @@ import {
   migratePositionsV2,
   migratePositionsV3,
   migratePositionsV4,
+  migratePositionsV5,
+  allocateCapitalReturn,
+  heldOn,
   applySplit,
   lastSplit,
   splitLabel,
@@ -33,6 +36,8 @@ import {
   type PositionsFileV2,
   type PositionsFileV3,
   type PositionsFileV4,
+  type PositionsFileV5,
+  type CapitalReturnInput,
   type SplitInput,
   type Sale,
   type SellInput
@@ -176,6 +181,21 @@ function assertAfterSplits(position: Position, d: string, what: string): void {
   }
 }
 
+// Una devolución de prima se reparte entre las acciones que había ese día: después no se puede
+// añadir una compra o venta anterior, porque cambiaría el reparto.
+function assertAfterCapitalReturns(position: Position, d: string, what: string): void {
+  const last = position.capitalReturns.map((c) => c.date).sort().pop()
+  if (last && d < last) {
+    throw new UserError(`${what} no puede ser anterior a la devolución de prima del ${fmt(last)}. Bórrala antes y vuelve a registrarla después.`)
+  }
+}
+
+// Un lote con parte de una devolución de prima no se corrige ni se borra: cambiaría el reparto.
+function assertNoCapitalReturn(position: Position, lotId: string): void {
+  const cr = position.capitalReturns.find((c) => c.allocations.some((a) => a.lotId === lotId))
+  if (cr) throw new UserError(`Este lote tiene parte de la devolución de prima del ${fmt(cr.date)}. Bórrala antes para corregirlo.`)
+}
+
 function assertFifoDate(position: Position, d: string): void {
   const limit = lastSoldLotDate(position)
   if (limit && d < limit) {
@@ -219,6 +239,7 @@ function buy(input: BuyInput): PositionsFile {
   if (position) {
     assertFifoDate(position, lot.date)
     assertAfterSplits(position, lot.date, 'Una compra')
+    assertAfterCapitalReturns(position, lot.date, 'Una compra')
     if (code && !position.isin) position.isin = code
   } else {
     position = {
@@ -232,6 +253,7 @@ function buy(input: BuyInput): PositionsFile {
       sales: [],
       dividends: [],
       splits: [],
+      capitalReturns: [],
       createdAt: new Date().toISOString()
     }
     data.positions.push(position)
@@ -261,6 +283,7 @@ function sell(input: SellInput): PositionsFile {
   const prev = lastSale(position)
   if (prev && d < prev.date) throw new UserError(`La venta no puede ser anterior a la última venta (${fmt(prev.date)}).`)
   assertAfterSplits(position, d, 'Una venta')
+  assertAfterCapitalReturns(position, d, 'Una venta')
   const sale: Sale = {
     id: randomUUID(),
     date: d,
@@ -286,6 +309,8 @@ function undoLastSale(positionId: string): PositionsFile {
   const position = findPosition(data, positionId)
   const sale = lastSale(position)
   if (!sale) throw new UserError('Esta posición no tiene ventas.')
+  const cr = position.capitalReturns.find((c) => c.date > sale.date)
+  if (cr) throw new UserError(`Hay una devolución de prima el ${fmt(cr.date)}, posterior a esta venta. Bórrala antes de deshacer la venta.`)
   position.sales = position.sales.filter((s) => s.id !== sale.id)
   log(data, position, 'undo-sale', `Se deshizo la venta del ${fmt(sale.date)} de ${sharesText(sale.quantity)}.`)
   save(data)
@@ -300,6 +325,7 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
   if (isTouched(position, lot.id)) {
     throw new UserError('Ya se han vendido acciones de este lote. Deshaz antes la venta para corregirlo.')
   }
+  assertNoCapitalReturn(position, lot.id)
   const changes: string[] = []
   if (patch.date !== undefined && patch.date !== lot.date) {
     const d = date(patch.date)
@@ -307,6 +333,7 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
     // Un lote no puede cruzar la fecha de un split: sus acciones están en antiguas o en nuevas.
     const crosses = position.splits.find((s) => (lot.date < s.date) !== (d < s.date))
     if (crosses) throw new UserError(`Hay un split el ${fmt(crosses.date)}: el lote no puede pasar al otro lado de esa fecha.`)
+    assertAfterCapitalReturns(position, d, 'La fecha de compra')
     changes.push(`fecha ${fmt(lot.date)} → ${fmt(d)}`)
     lot.date = d
   }
@@ -405,6 +432,51 @@ function deleteDividend(positionId: string, dividendId: string): PositionsFile {
   if (!dividend) throw new UserError('No encuentro ese dividendo.')
   position.dividends = position.dividends.filter((d) => d.id !== dividendId)
   log(data, position, 'delete-dividend', `Se borró el dividendo de ${dividendText(dividend, position.currency)}.`)
+  save(data)
+  return data
+}
+
+// --- Devoluciones de prima ---
+
+function addCapitalReturn(input: CapitalReturnInput): PositionsFile {
+  const data = load()
+  const position = findPosition(data, input?.positionId)
+  if (position.currency !== 'EUR') throw new UserError('Las devoluciones de prima solo se registran en posiciones en euros.')
+  const d = date(input.date)
+  const value = round2(positiveNumber(input.amount, 'El importe'))
+  if (!(value > 0)) throw new UserError('El importe debe ser de al menos 0,01 €.')
+  const allocations = allocateCapitalReturn(position, d, value)
+  if (allocations.length === 0) throw new UserError(`El ${fmt(d)} no tenías acciones de ${position.ticker}.`)
+  // El coste de adquisición no puede quedar negativo: lo que lo supere sería rendimiento, no devolución.
+  const trial = { ...position, capitalReturns: [...position.capitalReturns, { id: 'nuevo', date: d, amount: value, allocations }] }
+  for (const lot of position.lots) {
+    let perShare = lot.price + lot.fee / lot.quantity
+    for (const cr of trial.capitalReturns) {
+      const a = cr.allocations.find((x) => x.lotId === lot.id)
+      const held = a ? heldOn(trial, lot.id, cr.date) : 0
+      if (a && held > 0) perShare -= a.amount / held
+    }
+    if (perShare < -1e-9) {
+      throw new UserError(`La devolución deja negativo el coste del lote del ${fmt(lot.date)}. Lo que supere el coste no es devolución de prima: regístralo como dividendo.`)
+    }
+  }
+  position.capitalReturns.push({ id: randomUUID(), date: d, amount: value, allocations })
+  position.capitalReturns.sort((a, b) => a.date.localeCompare(b.date))
+  const shares = roundQuantity(allocations.reduce((t, a) => t + heldOn(position, a.lotId, d), 0))
+  log(data, position, 'capital-return',
+    `Devolución de prima de ${money(value, position.currency)} el ${fmt(d)}, repartida entre ${sharesText(shares)} ` +
+      `de ${allocations.length} ${allocations.length === 1 ? 'lote' : 'lotes'}: reduce su coste de adquisición.`)
+  save(data)
+  return data
+}
+
+function deleteCapitalReturn(positionId: string, capitalReturnId: string): PositionsFile {
+  const data = load()
+  const position = findPosition(data, positionId)
+  const cr = position.capitalReturns.find((c) => c.id === capitalReturnId)
+  if (!cr) throw new UserError('No encuentro esa devolución de prima.')
+  position.capitalReturns = position.capitalReturns.filter((c) => c.id !== cr.id)
+  log(data, position, 'delete-capital-return', `Se borró la devolución de prima de ${money(cr.amount, position.currency)} del ${fmt(cr.date)}.`)
   save(data)
   return data
 }
@@ -529,6 +601,7 @@ function deleteLot(positionId: string, lotId: string): PositionsFile {
   const lot = position.lots.find((l) => l.id === lotId)
   if (!lot) throw new UserError('No encuentro ese lote.')
   if (isTouched(position, lot.id)) throw new UserError('Ya se han vendido acciones de este lote. Deshaz antes la venta.')
+  assertNoCapitalReturn(position, lot.id)
   if (position.lots.length === 1 && position.dividends.length > 0) {
     throw new UserError('Es el único lote y la posición tiene dividendos. Borra antes los dividendos.')
   }
@@ -616,10 +689,21 @@ const splitV5 = (s: any): boolean =>
   Array.isArray(s.lots) && s.lots.every((l: any) => !!l && str(l.id) && num(l.quantity) && num(l.price) && num(l.newQuantity) && num(l.newPrice)) &&
   Array.isArray(s.sales) && s.sales.every((x: any) => !!x && str(x.id) && num(x.quantity) && num(x.price) && Array.isArray(x.parts))
 
+const splitsV5 = (p: any): boolean => dividendsV4(p) && Array.isArray(p.splits) && p.splits.every(splitV5)
+
+function isPositionsFileV5(x: unknown): x is PositionsFileV5 {
+  const f = x as PositionsFileV5
+  return !!f && f.schemaVersion === 5 && baseShape(f, () => true, saleV2, splitsV5)
+}
+
+const capitalReturnV6 = (c: any): boolean =>
+  !!c && str(c.id) && str(c.date) && num(c.amount) && c.amount > 0 &&
+  Array.isArray(c.allocations) && c.allocations.every((a: any) => !!a && str(a.lotId) && num(a.amount))
+
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile
   return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
-    baseShape(f, () => true, saleV2, (p) => dividendsV4(p) && Array.isArray(p.splits) && p.splits.every(splitV5))
+    baseShape(f, () => true, saleV2, (p) => splitsV5(p) && Array.isArray(p.capitalReturns) && p.capitalReturns.every(capitalReturnV6))
 }
 
 // Valida un fichero (formato actual o antiguo) y lo devuelve en el formato actual, o null si no vale.
@@ -630,6 +714,7 @@ export function parsePositionsFile(x: unknown): PositionsFile | null {
   if (isPositionsFileV2(f)) f = migratePositionsV2(f)
   if (isPositionsFileV3(f)) f = migratePositionsV3(f)
   if (isPositionsFileV4(f)) f = migratePositionsV4(f)
+  if (isPositionsFileV5(f)) f = migratePositionsV5(f)
   return isPositionsFile(f) ? f : null
 }
 
@@ -662,6 +747,10 @@ export function registerPositionsIpc(): void {
   )
   ipcMain.handle('positions:delete-dividend', (_e, positionId: string, dividendId: string) =>
     run(() => deleteDividend(positionId, dividendId))
+  )
+  ipcMain.handle('positions:add-capital-return', (_e, input: CapitalReturnInput) => run(() => addCapitalReturn(input)))
+  ipcMain.handle('positions:delete-capital-return', (_e, positionId: string, id: string) =>
+    run(() => deleteCapitalReturn(positionId, id))
   )
   ipcMain.handle('positions:add-split', (_e, input: SplitInput) => run(() => addSplit(input)))
   ipcMain.handle('positions:undo-split', (_e, positionId: string) => run(() => undoLastSplit(positionId)))

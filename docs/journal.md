@@ -521,3 +521,35 @@ cada posición; conversión 4 → 5 con copia previa). Herramienta `propose_spli
 añade una fila por split. Probado con datos inventados: 10 por 1 con fracciones y una venta que deja
 un lote a medias, contrasplit 1 por 3 encima, deshacer ambos, informe fiscal igual, bloqueos
 (ventas el mismo día o después, orden de splits, lote corregido, cantidades a cero) y conversión.
+
+## 2026-12-19 · Devoluciones de prima (0.1.33)
+
+**Qué.** En cada posición se puede registrar una devolución de prima de emisión o de capital (fecha
+e importe), a mano o con el intérprete, y borrarla. Reduce el coste de adquisición de las acciones
+que se tenían ese día.
+
+**Por qué.** Algunas sociedades (por ejemplo, inmobiliarias cotizadas) pagan parte de su
+remuneración como devolución de prima. Fiscalmente no es un dividendo: en valores cotizados reduce
+el valor de adquisición y tributa al vender, como más ganancia o menos pérdida.
+
+**Decisiones.**
+- Reparto entre los lotes comprados antes de la fecha, en proporción a las acciones que tenía cada
+  uno ese día; a céntimos, con la diferencia de redondeo en el último lote.
+- Se guarda el importe de cada lote, no el importe por acción: lo que toca a cada acción se calcula
+  con las acciones que el lote tenía ese día, así que un split posterior no cambia nada.
+- Para que ese reparto no se descuadre, mientras exista la devolución no se puede registrar una
+  compra o venta anterior, deshacer una venta anterior ni corregir o borrar un lote con parte. Si
+  hace falta, se borra la devolución, se corrige y se vuelve a registrar.
+- Se rechaza si deja negativo el coste de algún lote: lo que supere el coste es rendimiento del
+  capital y se registra como dividendo. Solo en posiciones en euros.
+- No suma en «Dividendos». Sí sube el retorno total, a través del realizado y del latente, y lo
+  invertido no cambia: el dinero devuelto es parte de lo que la posición ha dado.
+
+**Cómo.** `heldOn`, `capitalReturned`, `allocateCapitalReturn` y `openLotCost` en
+`src/shared/positions.ts`; `saleResult`, `openLots`, `summarize`, `latentResult` y el informe fiscal
+(`capitalReturned` en cada lote de la venta) restan la devolución. `addCapitalReturn` y
+`deleteCapitalReturn` en el proceso principal (IPC `positions:add-capital-return` y
+`positions:delete-capital-return`). `positions.json` pasa a la versión 6 (`capitalReturns` en cada
+posición; conversión 5 → 6). Herramienta `propose_capital_return` del intérprete. CSV con una fila por
+devolución. Probado con datos inventados: reparto, costes de ventas posteriores y del mismo día,
+coste abierto, informe fiscal, retorno total, split posterior, todos los bloqueos, borrado y conversión.

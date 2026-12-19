@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Scissors, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, HandCoins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Scissors, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -17,6 +17,9 @@ import {
   summarize,
   splitLabel,
   lastSplit,
+  allocateCapitalReturn,
+  capitalReturnsTotal,
+  heldOn,
   dividendsTotal,
   latentResult,
   totalReturn,
@@ -30,7 +33,9 @@ import {
   type Position,
   type PositionsFile,
   type SellInput,
-  type SplitInput
+  type SplitInput,
+  type CapitalReturn,
+  type CapitalReturnInput
 } from '../../shared/positions'
 import type { PriceQuote, PricesState, SecurityMatch } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
@@ -54,6 +59,7 @@ type BuyInitial = { ticker?: string; isin?: string | null; quantity?: number | n
 type SellInitial = { quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null }
 type DividendInitial = { date?: string | null; gross?: number | null; withholdingOrigin?: number | null; withholdingSpain?: number | null; net?: number | null }
 type SplitInitial = { date?: string | null; from?: number | null; to?: number | null }
+type CapitalReturnInitial = { date?: string | null; amount?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
@@ -62,6 +68,7 @@ type DialogState =
   | { kind: 'dividend'; position: Position; dividend?: Dividend; initial?: DividendInitial; fromAssistant?: boolean }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
   | { kind: 'split'; position: Position; initial?: SplitInitial; fromAssistant?: boolean }
+  | { kind: 'capital-return'; position: Position; initial?: CapitalReturnInitial; fromAssistant?: boolean }
   | { kind: 'edit-lot'; position: Position; lot: Lot; initial?: LotInitial; fromAssistant?: boolean }
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
@@ -154,6 +161,11 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       case 'split': {
         const p = pos(proposal.positionId)
         if (p) setDialog({ kind: 'split', position: p, initial: proposal, fromAssistant: true })
+        break
+      }
+      case 'capital-return': {
+        const p = pos(proposal.positionId)
+        if (p) setDialog({ kind: 'capital-return', position: p, initial: proposal, fromAssistant: true })
         break
       }
       case 'delete-lot': {
@@ -270,6 +282,16 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           }
           onSell={() => setDialog({ kind: 'sell', position: selected })}
           onAddSplit={() => setDialog({ kind: 'split', position: selected })}
+          onAddCapitalReturn={() => setDialog({ kind: 'capital-return', position: selected })}
+          onDeleteCapitalReturn={(c) =>
+            setDialog({
+              kind: 'confirm',
+              title: 'Borrar devolución de prima',
+              text: `Se borrará la devolución de prima del ${formatDate(c.date)} de ${formatMoney(c.amount, selected.currency)}: el coste de adquisición de esas acciones vuelve a ser el de compra, también en las ventas ya hechas. Quedará anotado en el historial.`,
+              confirm: 'Borrar',
+              action: () => api.deleteCapitalReturn(selected.id, c.id)
+            })
+          }
           onUndoSplit={() => {
             const last = lastSplit(selected)
             if (!last) return
@@ -328,6 +350,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       )}
       {dialog?.kind === 'split' && (
         <SplitDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.addSplit(i))} />
+      )}
+      {dialog?.kind === 'capital-return' && (
+        <CapitalReturnDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.addCapitalReturn(i))} />
       )}
       {dialog?.kind === 'edit-position' && (
         <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
@@ -607,7 +632,7 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onAddSplit, onUndoSplit, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onAddSplit, onUndoSplit, onAddCapitalReturn, onDeleteCapitalReturn, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
   quote: PriceQuote | null
@@ -620,6 +645,8 @@ function PositionDetail({
   onSell: () => void
   onAddSplit: () => void
   onUndoSplit: () => void
+  onAddCapitalReturn: () => void
+  onDeleteCapitalReturn: (c: CapitalReturn) => void
   onEditLot: (lot: Lot) => void
   onDeleteLot: (lot: Lot) => void
   onUndoSale: () => void
@@ -647,6 +674,7 @@ function PositionDetail({
         <div className="header-actions">
           <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre e ISIN"><Pencil size={16} /> Editar valor</Button>
           <Button variant="ghost" onClick={onAddSplit} disabled={p.lots.length === 0} title="Split o contrasplit"><Scissors size={16} /> Split</Button>
+          <Button variant="ghost" onClick={onAddCapitalReturn} disabled={p.lots.length === 0 || p.currency !== 'EUR'} title="Devolución de prima o de capital: reduce el coste de adquisición"><HandCoins size={16} /> Devolución de prima</Button>
           <Button variant="outline" onClick={onAddDividend}><Coins size={16} /> Dividendo</Button>
           <Button variant="outline" onClick={onSell} disabled={s.openLots === 0}>
             <TrendingDown size={16} /> Vender
@@ -662,7 +690,7 @@ function PositionDetail({
         <Stat label="Resultado latente" value={l ? <Pnl value={l.result} currency={p.currency} /> : '—'}
           hint={l ? `${l.pct >= 0 ? '+' : ''}${l.pct.toLocaleString('es-ES', { maximumFractionDigits: 2 })} % · Valor actual ${formatMoney(l.value, p.currency)}` : undefined} />
         <Stat label="Coste abierto" value={s.openShares ? formatMoney(s.openCost, p.currency) : '—'}
-          hint={`Con comisiones de compra. Venta prevista: ${formatMoney(s.expectedSellFees, p.currency)}`} />
+          hint={`Con comisiones de compra${p.capitalReturns.length ? ', menos devoluciones de prima' : ''}. Venta prevista: ${formatMoney(s.expectedSellFees, p.currency)}`} />
         <Stat label="Resultado realizado" value={p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}
           hint="Ventas menos coste y comisiones" />
         {(() => {
@@ -712,7 +740,14 @@ function PositionDetail({
                   </td>
                   <td className="num">{formatMoney(lot.price, p.currency)}</td>
                   <td className="num">{formatMoney(lot.fee, p.currency)}</td>
-                  <td className="num">{formatMoney(lotCost(lot), p.currency)}</td>
+                  <td className="num">
+                    {(() => {
+                      const returned = p.capitalReturns.reduce((t, c) => t + (c.allocations.find((a) => a.lotId === lot.id)?.amount ?? 0), 0)
+                      return returned > 0
+                        ? <div className="stack">{formatMoney(lotCost(lot), p.currency)}<span className="muted small">− {formatMoney(returned, p.currency)} de prima</span></div>
+                        : formatMoney(lotCost(lot), p.currency)
+                    })()}
+                  </td>
                   <td className="num">{rest ? formatMoney(rest.expectedSellFee, p.currency) : '—'}</td>
                   {p.currency !== 'EUR' && <td className="num">{lot.eurRate ? formatQuantity(lot.eurRate) : <Badge tone="warning">Falta</Badge>}</td>}
                   <td className="num">
@@ -727,7 +762,7 @@ function PositionDetail({
                       : <Badge tone="success">Abierto</Badge>}
                   </td>
                   <td className="row-actions">
-                    {!touched && (
+                    {!touched && !p.capitalReturns.some((c) => c.allocations.some((a) => a.lotId === lot.id)) && (
                       <>
                         <Button variant="ghost" size="sm" onClick={() => onEditLot(lot)} title="Corregir"><Pencil size={14} /></Button>
                         <Button variant="ghost" size="sm" onClick={() => onDeleteLot(lot)} title="Borrar"><Trash2 size={14} /></Button>
@@ -783,6 +818,7 @@ function PositionDetail({
         </Card>
       )}
       {p.dividends.length > 0 && <DividendsCard position={p} onEdit={onEditDividend} onDelete={onDeleteDividend} />}
+      {p.capitalReturns.length > 0 && <CapitalReturnsCard position={p} onDelete={onDeleteCapitalReturn} />}
       {p.splits.length > 0 && <SplitsCard position={p} onUndo={onUndoSplit} />}
     </div>
   )
@@ -818,6 +854,40 @@ function DividendsCard({ position: p, onEdit, onDelete }: { position: Position; 
               </td>
             </tr>
           ))}
+        </tbody>
+      </table>
+    </Card>
+  )
+}
+
+function CapitalReturnsCard({ position: p, onDelete }: { position: Position; onDelete: (c: CapitalReturn) => void }) {
+  const rows = [...p.capitalReturns].sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <Card className="table-card">
+      <div className="table-toolbar">
+        <h2>Devoluciones de prima</h2>
+        <span className="muted small">No son rendimiento: reducen el coste de adquisición de las acciones que tenías ese día. Total {formatMoney(capitalReturnsTotal(p), p.currency)}.</span>
+      </div>
+      <table className="table">
+        <thead>
+          <tr><th>Cobro</th><th className="num">Importe</th><th className="num">Acciones</th><th className="num">Por acción</th><th className="num">Lotes</th><th /></tr>
+        </thead>
+        <tbody>
+          {rows.map((c) => {
+            const shares = c.allocations.reduce((t, a) => t + heldOn(p, a.lotId, c.date), 0)
+            return (
+              <tr key={c.id}>
+                <td>{formatDate(c.date)}</td>
+                <td className="num">{formatMoney(c.amount, p.currency)}</td>
+                <td className="num">{formatQuantity(roundQuantity(shares))}</td>
+                <td className="num">{shares > 0 ? formatMoney(c.amount / shares, p.currency) : '—'}</td>
+                <td className="num">{c.allocations.length}</td>
+                <td className="row-actions">
+                  <Button variant="ghost" size="sm" onClick={() => onDelete(c)} title="Borrar"><Trash2 size={14} /></Button>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </Card>
@@ -875,7 +945,9 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   'edit-dividend': { text: 'Corrección de dividendo', tone: 'warning' },
   'delete-dividend': { text: 'Dividendo borrado', tone: 'warning' },
   split: { text: 'Split', tone: 'info' },
-  'undo-split': { text: 'Split deshecho', tone: 'warning' }
+  'undo-split': { text: 'Split deshecho', tone: 'warning' },
+  'capital-return': { text: 'Devolución de prima', tone: 'success' },
+  'delete-capital-return': { text: 'Devolución borrada', tone: 'warning' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
@@ -1285,6 +1357,72 @@ function DividendDialog({
   )
 }
 
+// Registra una devolución de prima o de capital: se reparte entre las acciones que había ese día.
+function CapitalReturnDialog({
+  position: p, initial, fromAssistant, error, onClose, onSubmit
+}: {
+  position: Position
+  initial?: CapitalReturnInitial
+  fromAssistant?: boolean
+  error: string | null
+  onClose: () => void
+  onSubmit: (input: CapitalReturnInput) => Promise<void>
+}) {
+  const [date, setDate] = useState(initial?.date ?? today())
+  const amount = useNumberField(n2i(initial?.amount))
+  const [local, setLocal] = useState<string | null>(null)
+  const value = round2(amount.value)
+  const allocations = value > 0 ? allocateCapitalReturn(p, date, value) : []
+  const lotById = new Map(p.lots.map((l) => [l.id, l]))
+  const shares = roundQuantity(allocations.reduce((t, a) => t + heldOn(p, a.lotId, date), 0))
+
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!(value > 0)) return setLocal('Escribe el importe cobrado, mayor que cero.')
+    if (allocations.length === 0) return setLocal(`El ${formatDate(date)} no tenías acciones de ${p.ticker}.`)
+    setLocal(null)
+    await onSubmit({ positionId: p.id, date, amount: value })
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Dialog
+        title={`Devolución de prima de ${p.ticker}`}
+        description="Un cobro que no es dividendo (devolución de prima de emisión o de capital). No es rendimiento: reduce el coste de adquisición de las acciones que tenías ese día, y aumenta el resultado cuando las vendas."
+        onClose={onClose}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="submit">Registrar devolución</Button>
+          </>
+        }
+      >
+        <AssistantNote show={fromAssistant} />
+        {(local ?? error) && <Alert>{local ?? error}</Alert>}
+        <div className="form-grid">
+          <Field label="Fecha de cobro">
+            <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label={`Importe (${p.currency})`} hint="Lo cobrado; sin retención">
+            <input className="input" inputMode="decimal" value={amount.raw} onChange={(e) => amount.setRaw(e.target.value)} autoFocus />
+          </Field>
+        </div>
+        {allocations.length > 0 && (
+          <div className="muted small">
+            <p>Se reparte entre las {formatQuantity(shares)} acciones que tenías ({formatMoney(value / shares, p.currency)} por acción):</p>
+            <ul>
+              {allocations.map((a) => {
+                const lot = lotById.get(a.lotId)
+                return lot ? <li key={a.lotId}>Lote del {formatDate(lot.date)}: {formatQuantity(heldOn(p, a.lotId, date))} acciones, {formatMoney(a.amount, p.currency)}</li> : null
+              })}
+            </ul>
+          </div>
+        )}
+      </Dialog>
+    </form>
+  )
+}
+
 // Registra un split o contrasplit: las acciones antiguas pasan a ser las nuevas desde la fecha indicada.
 function SplitDialog({
   position: p, initial, fromAssistant, error, onClose, onSubmit
@@ -1335,7 +1473,7 @@ function SplitDialog({
           <Field label="Acciones antiguas" hint="Las que tenías…">
             <input className="input" inputMode="decimal" value={from.raw} onChange={(e) => from.setRaw(e.target.value)} />
           </Field>
-          <Field label="Acciones nuevas" hint="…pasan a ser estas. Un 10 por 1 es 1 → 10; un contrasplit 1 por 10 es 10 → 1">
+          <Field label="Acciones nuevas" hint="…pasan a ser estas. Contrasplit 1 por 10: 10 → 1">
             <input className="input" inputMode="decimal" value={to.raw} onChange={(e) => to.setRaw(e.target.value)} autoFocus />
           </Field>
         </div>
