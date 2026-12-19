@@ -449,28 +449,26 @@ function Found({ quote }: { quote: PriceQuote }) {
   )
 }
 
-// Opciones de una búsqueda por nombre: cada valor con su ISIN (comprobado o no) y sus bolsas.
-function NameOptions({ options, note, onPick, onShowAll }: { options: SecurityOption[]; note: string | null; onPick: (o: SecurityOption, l: SecurityListing) => void; onShowAll?: () => void }) {
+// Resultados de una búsqueda: cada valor con su ISIN comprobado y sus bolsas, la recomendada primero.
+function SearchResults({ options, onPick, onShowAll }: { options: SecurityOption[]; onPick: (o: SecurityOption, l: SecurityListing) => void; onShowAll?: () => void }) {
   return (
-    <div className="matches span-2">
+    <div className="matches">
       <div className="muted small">
-        {options.length === 1 ? 'He encontrado este valor. Pulsa la bolsa de la que tomar el precio:' : 'Elige el valor y la bolsa de la que tomar el precio:'}
+        {options.length === 1 ? 'Pulsa la bolsa de la que tomar el precio:' : 'Elige el valor y la bolsa de la que tomar el precio:'}
       </div>
-      {note && <div className="muted small">{note}</div>}
       <ul className="options">
-        {options.map((o, i) => (
-          <li key={`${o.isin ?? 'x'}-${i}`}>
+        {options.map((o) => (
+          <li key={o.isin ?? o.name}>
             <div>
               <strong>{o.name || o.listings[0]?.symbol}</strong>{' '}
               <span className="muted small">
-                {o.isin ? <>{o.isin} {o.verified ? <Badge tone="success">ISIN comprobado</Badge> : <Badge tone="warning">sin comprobar</Badge>}</> : <Badge tone="warning">ISIN por escribir</Badge>}
-                {' '}{kindFromQuoteType(o.quoteType) ? SECURITY_KIND_LABEL[kindFromQuoteType(o.quoteType)!] : ''}
+                {o.isin}{kindFromQuoteType(o.quoteType) ? ` · ${SECURITY_KIND_LABEL[kindFromQuoteType(o.quoteType)!]}` : ''}
               </span>
             </div>
             <div className="chips">
               {o.listings.map((l, j) => (
-                <button key={l.symbol} type="button" className={`chip ${j === 0 ? 'active' : ''}`} onClick={() => onPick(o, l)} title={j === 0 ? 'Recomendada: cotiza en euros' : undefined}>
-                  {l.symbol} · {l.exchange || '—'}
+                <button key={l.symbol} type="button" className={`chip ${j === 0 ? 'active' : ''}`} onClick={() => onPick(o, l)} title={j === 0 ? 'Recomendada para el precio en euros' : undefined}>
+                  {l.symbol} · {l.exchange || '—'}{j === 0 ? ' (recomendada)' : ''}
                 </button>
               ))}
             </div>
@@ -478,17 +476,21 @@ function NameOptions({ options, note, onPick, onShowAll }: { options: SecurityOp
         ))}
       </ul>
       {onShowAll && <button type="button" className="link small" onClick={onShowAll}>No es este: ver todas las opciones</button>}
+      <div className="muted small">¿No aparece el que buscas? Localiza su ISIN y búscalo por ISIN.</div>
     </div>
   )
 }
 
-// Si el intérprete pide un valor y solo hay uno con el ISIN comprobado, está claro: se ofrece solo
-// ese, en su bolsa recomendada, para confirmarlo con un clic.
+// Si el intérprete pide un valor y solo hay uno, está claro: se ofrece solo ese, en su bolsa
+// recomendada, para confirmarlo con un clic.
 function clearChoice(options: SecurityOption[]): SecurityOption | null {
-  const verified = options.filter((o) => o.verified)
-  return verified.length === 1 ? { ...verified[0], listings: verified[0].listings.slice(0, 1) } : null
+  return options.length === 1 ? { ...options[0], listings: options[0].listings.slice(0, 1) } : null
 }
 
+type Chosen = { option: SecurityOption; listing: SecurityListing; quote: PriceQuote }
+
+// Añadir valor, asistido: se busca por nombre o ISIN, se pulsa un resultado y todo se rellena solo.
+// Solo se ofrecen valores completos (con ISIN comprobado); los campos no se ven hasta elegir.
 export function AddSecurityDialog({
   error, initialQuery, fromAssistant, onClose, onSubmit
 }: {
@@ -500,146 +502,111 @@ export function AddSecurityDialog({
 }) {
   const [query, setQuery] = useState(initialQuery ?? '')
   const [options, setOptions] = useState<SecurityOption[] | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const [searching, setSearching] = useState(false)
+  const [busy, setBusy] = useState<'search' | 'pick' | null>(null)
   const [showAll, setShowAll] = useState(!fromAssistant)
-  const [isin, setIsin] = useState('')
-  const [name, setName] = useState('')
-  const [exchange, setExchange] = useState('')
+  const [chosen, setChosen] = useState<Chosen | null>(null)
   const [kind, setKind] = useState<SecurityKind | ''>('')
-  const picker = useTickerPicker()
   const [local, setLocal] = useState<string | null>(null)
 
-  const applyQuote = (q: PriceQuote | null): void => {
-    if (!q) return
-    setName(q.name)
-    setExchange(q.exchange)
-    const k = kindFromQuoteType(q.quoteType)
-    if (k) setKind((prev) => prev || k)
-  }
-
-  // Un ISIN busca sus tickers; cualquier otra cosa, valores por nombre (con el ISIN que propone Claude).
   const search = async (text = query): Promise<void> => {
     const q = text.trim()
-    if (!q) return setLocal('Escribe el ISIN o el nombre del valor.')
+    if (!q) return setLocal('Escribe el nombre del valor o su ISIN.')
+    if (text !== initialQuery) setShowAll(true)
     setLocal(null)
     setOptions(null)
-    picker.setMatches(null)
-    if (text !== initialQuery) setShowAll(true)
-    if (isValidIsin(q)) {
-      setIsin(normalizeIsin(q))
-      return picker.search(normalizeIsin(q))
-    }
-    setSearching(true)
+    setChosen(null)
+    setBusy('search')
     const r = await window.trades.searchByName(q)
-    setSearching(false)
-    if (r.ok) {
-      setOptions(r.options)
-      setNote(r.note)
-    } else {
-      setLocal(r.error)
-    }
+    setBusy(null)
+    if (r.ok) setOptions(r.options)
+    else setLocal(r.error)
   }
 
   useEffect(() => {
     if (initialQuery?.trim()) search(initialQuery)
   }, [])
 
-  const pickListing = async (o: SecurityOption, l: SecurityListing): Promise<void> => {
-    setOptions(null)
-    setIsin(o.isin ?? '')
-    if (!o.isin) setLocal('Escribe el ISIN de este valor: no he podido comprobarlo.')
-    const k = kindFromQuoteType(o.quoteType)
-    if (k) setKind(k)
-    picker.setTicker(l.symbol)
-    applyQuote(await picker.check(l.symbol))
-  }
-
-  const pick = async (m: SecurityMatch): Promise<void> => {
-    picker.setMatches(null)
-    picker.setTicker(m.symbol)
-    applyQuote(await picker.check(m.symbol))
+  const pick = async (option: SecurityOption, listing: SecurityListing): Promise<void> => {
+    setLocal(null)
+    setBusy('pick')
+    const r = await window.trades.lookupTicker(listing.symbol)
+    setBusy(null)
+    if (!r.ok) return setLocal(`No consigo el precio de ${listing.symbol} en esa bolsa. Prueba con otra.`)
+    setChosen({ option, listing, quote: r.quote })
+    setKind(kindFromQuoteType(option.quoteType) ?? kindFromQuoteType(r.quote.quoteType) ?? '')
   }
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!isValidIsin(isin)) return setLocal(isin.trim() ? ISIN_ERROR : 'Falta el ISIN del valor.')
-    if (!picker.ticker.trim()) return setLocal('Elige de qué bolsa sale el precio: busca el valor o escribe el ticker.')
+    if (!chosen || !chosen.option.isin) return setLocal('Busca el valor y pulsa la bolsa de la que tomar el precio.')
     if (!kind) return setLocal('Elige el tipo de valor.')
     setLocal(null)
-    await onSubmit({ isin: normalizeIsin(isin), ticker: picker.ticker, exchange, name, kind })
+    await onSubmit({
+      isin: chosen.option.isin,
+      ticker: chosen.quote.symbol,
+      exchange: chosen.quote.exchange || chosen.listing.exchange,
+      name: chosen.quote.name || chosen.option.name,
+      kind
+    })
   }
 
-  const busy = searching || picker.busy
-  const message = local ?? picker.error ?? error
+  const message = local ?? error
+  const shown = options && !chosen ? (showAll ? null : clearChoice(options)) : null
+  const eur = chosen ? (chosen.quote.currency === 'EUR' ? chosen.quote.price : chosen.quote.eurPrice ?? null) : null
   return (
     <form onSubmit={submit}>
       <Dialog
         title="Añadir valor"
-        description="El valor pasa a estar en seguimiento: la app le actualiza el precio y te muestra su gráfica y sus datos básicos, aunque no lo tengas."
+        description="Búscalo por nombre o por ISIN y pulsa el que quieres: el resto lo relleno yo."
         onClose={onClose}
         footer={
           <>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit">Añadir valor</Button>
+            <Button type="submit" disabled={!chosen || !kind}>Añadir valor</Button>
           </>
         }
       >
-        {fromAssistant && <div className="assistant-note"><Sparkles size={14} /> Propuesta del intérprete: elige el valor y revisa los datos antes de añadirlo.</div>}
-        {message && <Alert>{message}</Alert>}
-        <div className="form-grid">
-          <div className="span-2">
-            <Field label="Buscar" hint="Por ISIN, si lo tienes (precisión total), o por nombre: te muestro los que más se parecen.">
-              <div className="input-with-action">
-                <input
-                  className="input"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
-                  autoFocus
-                  placeholder="Tesla o US88160R1014"
-                  maxLength={40}
-                />
-                <Button type="button" variant="secondary" size="sm" onClick={() => search()} disabled={busy || !query.trim()}>
-                  {busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Buscar
-                </Button>
-              </div>
-            </Field>
-          </div>
-          {searching && <div className="muted small span-2"><Loader2 size={14} className="spin" /> Buscando y comprobando el ISIN…</div>}
-          {options && (() => {
-            const clear = showAll ? null : clearChoice(options)
-            return clear
-              ? <NameOptions options={[clear]} note={null} onPick={pickListing} onShowAll={options.length > 1 || options[0].listings.length > 1 ? () => setShowAll(true) : undefined} />
-              : <NameOptions options={options} note={note} onPick={pickListing} />
-          })()}
-          {picker.matches && <Matches matches={picker.matches} onPick={pick} />}
-          {picker.found && <Found quote={picker.found} />}
-          <Field label="ISIN" hint="El código de 12 caracteres que identifica el valor en el bróker.">
-            <input className="input" value={isin} onChange={(e) => setIsin(e.target.value.toUpperCase())} maxLength={14} placeholder="US88160R1014" />
-          </Field>
-          <Field label="Ticker de Yahoo Finance" hint="De aquí sale el precio. Fuera de EE. UU. lleva sufijo: TL0.DE, SAN.MC…">
-            <div className="input-with-action">
-              <input
-                className="input"
-                value={picker.ticker}
-                onChange={(e) => { picker.setTicker(e.target.value.toUpperCase()); picker.setFound(null) }}
-                onKeyDown={async (e) => { if (e.key === 'Enter') { e.preventDefault(); applyQuote(await picker.check()) } }}
-                placeholder="TL0.DE"
-              />
-              <Button type="button" variant="secondary" size="sm" onClick={async () => applyQuote(await picker.check())} disabled={busy || !picker.ticker.trim()}>
-                {picker.busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
-              </Button>
-            </div>
-          </Field>
-          <Field label="Nombre">
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-          <Field label="Bolsa">
-            <input className="input" value={exchange} onChange={(e) => setExchange(e.target.value)} disabled={Boolean(picker.found)} />
-          </Field>
-          <KindField value={kind} onChange={setKind} />
+        {fromAssistant && <div className="assistant-note"><Sparkles size={14} /> Propuesta del intérprete: pulsa el valor para confirmarlo.</div>}
+        {message && <Alert tone="warning">{message}</Alert>}
+        <div className="input-with-action">
+          <input
+            className="input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
+            autoFocus
+            placeholder="Tesla, iShares Core MSCI World… o su ISIN"
+            maxLength={40}
+            aria-label="Nombre o ISIN del valor"
+          />
+          <Button type="button" variant="secondary" size="sm" onClick={() => search()} disabled={busy !== null || !query.trim()}>
+            {busy === 'search' ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Buscar
+          </Button>
         </div>
+        {busy === 'search' && <p className="muted small"><Loader2 size={14} className="spin" /> Buscando y comprobando el ISIN…</p>}
+        {busy === 'pick' && <p className="muted small"><Loader2 size={14} className="spin" /> Consultando el precio…</p>}
+        {options && !chosen && (shown
+          ? <SearchResults options={[shown]} onPick={pick} onShowAll={options[0].listings.length > 1 ? () => setShowAll(true) : undefined} />
+          : <SearchResults options={options} onPick={pick} />)}
+        {chosen && (
+          <div className="chosen">
+            <div className="found">
+              <CheckCircle2 size={16} className="step-icon ok" />
+              <span>
+                <strong>{chosen.quote.name || chosen.option.name}</strong> · {chosen.option.isin}
+                <br />
+                <span className="muted small">
+                  {chosen.quote.symbol} · {chosen.quote.exchange || chosen.listing.exchange}
+                  {eur !== null ? ` · cotiza a ${formatMoney(eur, 'EUR')}` : ''}
+                </span>
+              </span>
+            </div>
+            <div className="form-grid">
+              <KindField value={kind} onChange={setKind} />
+            </div>
+            <button type="button" className="link small" onClick={() => setChosen(null)}>Elegir otro</button>
+          </div>
+        )}
       </Dialog>
     </form>
   )

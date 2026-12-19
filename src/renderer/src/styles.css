@@ -465,3 +465,6 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .input-sm { height: 30px; padding: 4px 8px; font-size: 13px; max-width: 160px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 12px; }
 .import .table-card { overflow-x: auto; }
+
+.chosen { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.matches .link.small { align-self: flex-start; }
