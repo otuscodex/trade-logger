@@ -133,7 +133,7 @@ async function lookup(symbol: string): Promise<{ ok: true; quote: PriceQuote } |
 }
 
 // Busca valores por ISIN o por nombre. Devuelve acciones, ETFs y fondos, sin noticias.
-async function search(query: string): Promise<SearchResult> {
+export async function search(query: string): Promise<SearchResult> {
   const q = typeof query === 'string' ? query.trim() : ''
   if (q.length < 2 || q.length > 40) return { ok: false, error: 'Escribe un ISIN o un nombre.' }
   try {

@@ -6,6 +6,11 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Buscar valores por nombre.** Al añadir un valor ya no hace falta saber el ISIN: escribe
+  «Tesla» y te muestro los que más se parecen, con su ISIN comprobado y la bolsa recomendada para el
+  precio en euros. Si tienes el ISIN, sigue siendo la forma más precisa. Necesita la clave de Claude
+  para proponer el ISIN; sin ella, lo escribes tú.
+
 - **Valores en seguimiento.** Nueva pestaña Valores con las acciones, ETF y ETC que sigues, los
   tengas o no. Añade un valor por su ISIN y elige la bolsa de la que sale el precio. Cada valor
   muestra su precio, la variación del día, el rango de 52 semanas, su sector o categoría y una

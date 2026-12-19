@@ -642,3 +642,25 @@ eliminar, conversión), `src/main/positions.ts` (IPC `securities:add`, `securiti
 `src/renderer/src/Securities.tsx`. Probado con datos inventados: la conversión, las reglas de
 ocultar, eliminar y comprar, la edición, el ISIN obligatorio y la importación con el proceso
 principal y un `electron` simulado; la interfaz en el navegador con datos simulados.
+
+## 2026-12-19 · Buscar valores por nombre (0.1.37)
+
+Segundo paso de la propuesta de valores. «Añadir valor» busca por ISIN o por nombre.
+
+**Decisiones.**
+- Yahoo no da el ISIN al buscar por nombre: lo propone Claude (`claude-opus-5-5`, esfuerzo `low`,
+  salida JSON con esquema estricto, `fallbacks: "default"`) para cada candidato de Yahoo, y la app
+  lo comprueba buscando ese ISIN en Yahoo. Se da por bueno si vuelve alguno de sus tickers o un valor
+  con el mismo nombre (normalizado, sin «Inc», «AG», «SE»…), porque Yahoo suele devolver solo la
+  cotización principal de un ISIN. Lo no comprobado se muestra igual, pero con el ISIN por escribir.
+- Candidatos: solo acciones y ETF de Yahoo (los ETC salen como uno u otro), como mucho 10.
+- Bolsas ordenadas para el precio en euros: Xetra, Tradegate, Frankfurt, Madrid, otras europeas y el
+  resto. La primera se marca como recomendada.
+- Sin clave de Claude la búsqueda funciona igual, pero el ISIN se escribe a mano.
+- Datos que salen del equipo: el texto buscado y los candidatos de Yahoo van a Anthropic; nada del
+  usuario.
+
+**Cómo.** `src/main/securitySearch.ts` (IPC `securities:search-name`), tipos `SecurityOption` y
+`SecurityListing` en `src/shared/prices.ts` y el diálogo «Añadir valor» en
+`src/renderer/src/Securities.tsx`. Probado con Yahoo y Claude simulados (agrupación, comprobación,
+ISIN que no cuadra y sin clave) y la interfaz en el navegador con datos simulados.

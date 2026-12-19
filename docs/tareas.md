@@ -14,13 +14,9 @@ Ninguna por ahora.
 comprar en el bróker del propietario: acciones, ETF y ETC. Quedan fuera las criptomonedas, los bonos
 y los fondos (el modelo debe poder ampliarse más adelante). Cada valor se identifica por su
 **ISIN**, que pasa a ser obligatorio, y tiene un ticker de Yahoo en euros (por ejemplo, Xetra o
-Tradegate) del que sale el precio. El paso 1 (pantalla de Valores y migración) ya está hecho, en la
-0.1.36. Queda, en este orden:
+Tradegate) del que sale el precio. Los pasos 1 (pantalla de Valores y migración, 0.1.36) y 2 (búsqueda por
+nombre, 0.1.37) ya están hechos. Queda:
 
-2. **Búsqueda por nombre.** Al escribir un nombre («Tesla»), Yahoo da los candidatos (ticker, bolsa,
-   nombre) y Claude pone el ISIN de cada uno. La app lo comprueba buscando ese ISIN en Yahoo y solo
-   lo da por bueno si vuelve al mismo valor. Si no se puede comprobar, o no hay clave de Claude, se
-   muestran los candidatos y el ISIN se escribe a mano.
 3. **Intérprete.** Reconoce frases como «añade Tesla como valor» (herramienta nueva, por ejemplo
    `propose_add_security`), lleva a la pantalla de Valores y muestra las opciones encontradas. Se
    confirma siempre: si está clarísimo, una sola opción para pulsar; si no, las que más se parecen.
