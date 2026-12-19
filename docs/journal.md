@@ -408,3 +408,22 @@ calculado no coincidía con lo pagado.
   ISIN, edición del valor y migraciones 1 → 3 y 2 → 3, con un `electron` simulado. No se ha podido
   probar contra Yahoo desde el entorno de desarrollo (sin acceso de red a Yahoo).
 
+## 2026-12-19 · Comisión por defecto (0.1.28)
+
+**Qué.** En Ajustes se indica la comisión por orden del bróker (en euros). Se propone en cada compra
+(comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
+
+**Por qué.** El bróker del propietario cobra una comisión fija por orden (salvo en los planes de
+ahorro), y escribirla en cada operación es repetitivo.
+
+**Decisiones.**
+- Es por orden, no por lote: una venta que saca acciones de varios lotes propone una sola comisión.
+- Sin comisión por defecto (`null`, el valor inicial) todo sigue como antes: la compra propone la del
+  último lote y la venta, la prevista de los lotes en proporción.
+- El intérprete deja la comisión vacía si el usuario no la dice, para que el formulario proponga la
+  de Ajustes; «sin comisión» o «plan de ahorro» es 0.
+
+**Cómo.** `settings.json` añade `defaultFee` (número entre 0 y 1000 o `null`); un valor no válido toma
+el de por defecto. Tarjeta «Comisión por defecto» en Ajustes. Las copias de seguridad lo incluyen
+porque guardan los ajustes enteros.
+

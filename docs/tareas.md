@@ -13,27 +13,24 @@ Ninguna por ahora.
 Para reconstruir el histórico del propietario (operaciones desde 2025 en un bróker que opera siempre
 en euros) y usar la app para la declaración. En este orden:
 
-1. **Comisión por defecto.** En Ajustes, una comisión por orden (por ejemplo, 1 €) que se propone al
-   registrar una compra o una venta, y que se puede cambiar en cada operación (0 € en un plan de
-   ahorro).
-2. **Dividendos.** Cada cobro guarda fecha, bruto, retención en origen, retención española y neto.
+1. **Dividendos.** Cada cobro guarda fecha, bruto, retención en origen, retención española y neto.
    El rendimiento de la app usa el **bruto**: las retenciones se anotan para la declaración, pero no
    restan. Un dividendo se puede registrar aunque la posición ya esté cerrada (se cobra días después
    de vender). Si solo se conoce el neto, el bruto queda pendiente de completar.
-3. **Retorno total por posición.** Realizado + dividendos + latente, en euros y en porcentaje. Sin
+2. **Retorno total por posición.** Realizado + dividendos + latente, en euros y en porcentaje. Sin
    vista de patrimonio de toda la cartera.
-4. **Dividendos en el informe fiscal.** Junto a las ventas (ganancias y pérdidas patrimoniales), un
+3. **Dividendos en el informe fiscal.** Junto a las ventas (ganancias y pérdidas patrimoniales), un
    apartado de dividendos del año (rendimientos del capital mobiliario): bruto, retenciones por país
    y neto. La app da los datos, no calcula impuestos.
-5. **Splits y contrasplits.** El usuario indica la fecha y la proporción (por ejemplo, 10 por 1) y la
+4. **Splits y contrasplits.** El usuario indica la fecha y la proporción (por ejemplo, 10 por 1) y la
    app ajusta acciones y precio de los lotes abiertos sin cambiar su coste.
-6. **Devoluciones de prima o de capital.** En una posición, el usuario registra un cobro que no es
+5. **Devoluciones de prima o de capital.** En una posición, el usuario registra un cobro que no es
    dividendo (fecha e importe). No cuenta como rendimiento del capital: reduce el coste de
    adquisición de las acciones que había ese día, repartido entre sus lotes abiertos en proporción a
    las acciones, y así aumenta la ganancia (o reduce la pérdida) cuando se vendan. Se puede registrar a
    mano o con el intérprete en lenguaje natural («devolución de prima de 3 € en Hamborner»), que lo
    propone y abre el formulario para confirmar.
-7. **Importar el histórico desde un Excel con Claude.** El proceso principal lee el `.xlsx` y envía
+6. **Importar el histórico desde un Excel con Claude.** El proceso principal lee el `.xlsx` y envía
    sus filas a Claude, que devuelve cada movimiento clasificado (compra, venta, dividendo o ignorar)
    con fecha, ISIN, acciones e importe neto. Claude no calcula: la app deduce precio y comisión,
    reconstruye el FIFO y comprueba que las acciones finales de cada ISIN cuadran con el extracto.

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Code2, KeyRound, Palette, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
+import { Code2, KeyRound, Palette, Loader2, ShieldCheck, Trash2, Coins } from 'lucide-react'
 import type { KeyStatus } from '../../shared/assistant'
 import type { AppSettings, SettingsPatch } from '../../shared/settings'
 import { Alert, Badge, Button, Card, Field, Switch } from './components/ui'
 import ThemePicker from './components/ThemePicker'
 import DataCard from './DataCard'
+import { numberToInput, parseNumber } from './format'
 
 export default function Settings({ settings, onChange, onRestored }: { settings: AppSettings; onChange: (patch: SettingsPatch) => void; onRestored: () => void }) {
   const api = window.trades
@@ -95,6 +96,8 @@ export default function Settings({ settings, onChange, onRestored }: { settings:
         </ul>
       </Card>
 
+      <FeeCard value={settings.defaultFee} onChange={(defaultFee) => onChange({ defaultFee })} />
+
       <DataCard onRestored={onRestored} />
 
       <Card className="settings-card">
@@ -121,5 +124,44 @@ export default function Settings({ settings, onChange, onRestored }: { settings:
         </div>
       </Card>
     </div>
+  )
+}
+
+// Comisión por orden que se propone en cada compra y venta (se puede cambiar en cada una).
+function FeeCard({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const [raw, setRaw] = useState(value === null ? '' : numberToInput(value))
+  const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
+  useEffect(() => setRaw(value === null ? '' : numberToInput(value)), [value])
+
+  const save = (e: FormEvent): void => {
+    e.preventDefault()
+    if (!raw.trim()) {
+      onChange(null)
+      setMessage({ tone: 'success', text: 'Sin comisión por defecto: se propondrá la del último lote.' })
+      return
+    }
+    const n = parseNumber(raw)
+    if (!(n >= 0) || n > 1000) return setMessage({ tone: 'danger', text: 'Escribe un importe entre 0 y 1.000 €.' })
+    onChange(n)
+    setMessage({ tone: 'success', text: 'Guardada.' })
+  }
+
+  return (
+    <Card className="settings-card">
+      <div className="settings-header">
+        <Coins size={20} />
+        <div>
+          <h2>Comisión por defecto</h2>
+          <p className="muted">La comisión por orden de tu bróker. Se propone al registrar cada compra y venta, y se puede cambiar en cada una (por ejemplo, 0 € en un plan de ahorro).</p>
+        </div>
+      </div>
+      <form className="settings-form settings-inline" onSubmit={save}>
+        <Field label="Comisión por orden (€)" hint="Vacío: sin comisión fija; se propone la del último lote.">
+          <input className="input" inputMode="decimal" value={raw} onChange={(e) => { setRaw(e.target.value); setMessage(null) }} placeholder="Por ejemplo, 1" />
+        </Field>
+        <div className="actions"><Button type="submit" variant="outline">Guardar</Button></div>
+      </form>
+      {message && <Alert tone={message.tone}>{message.text}</Alert>}
+    </Card>
   )
 }

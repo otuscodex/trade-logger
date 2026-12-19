@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.27
+**Versión descrita:** 0.1.28
 
 ## Qué es
 
@@ -36,6 +36,10 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
   vendida se lleva su parte de comisión de compra, y lo que queda abierto conserva el resto de la
   comisión de compra y de la de venta prevista.
 - Fechas nunca futuras; comisiones ≥ 0.
+- Comisión por defecto (Ajustes): la comisión por orden del bróker, en euros. Se propone en cada
+  compra (comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
+  Sin ella, la compra propone las comisiones del último lote de la posición y la venta, la comisión
+  de venta prevista de los lotes de los que sale, en proporción.
 - Resultado de una venta = ingresos − comisión de venta − coste de las acciones vendidas, cada parte con
   su proporción de comisión de compra.
 - Resultado latente de un lote = valor actual de lo que queda − su comisión de venta prevista − su coste
@@ -63,7 +67,7 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
    app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
    de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
-7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar); tus datos (exportar
+7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar); comisión por defecto; tus datos (exportar
    lotes y ventas a CSV, crear y restaurar copia de seguridad); apariencia (tema) e
    interruptor del modo desarrollo.
 
@@ -133,6 +137,8 @@ modo oscuro.
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
 - Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.
+- Una comisión que no se dice queda vacía y el formulario propone la de Ajustes; «sin comisión» o
+  «plan de ahorro» es 0.
 - Envía a Anthropic la frase, la fecha de hoy, las posiciones (ticker, nombre, ISIN) con sus lotes (acciones
   compradas y que quedan, precio, comisiones y si se pueden corregir) y las 5 últimas entradas del
   historial.

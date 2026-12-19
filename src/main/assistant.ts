@@ -27,6 +27,7 @@ Reglas de la app:
 - Solo se pueden corregir o borrar lotes con editable = true (de los que aún no se ha vendido nada).
 - Correcciones («te has equivocado», «eran 25», «el precio era…») se refieren normalmente al último registro del historial.
 - Fechas en formato AAAA-MM-DD. «hoy», «ayer», etc. se calculan con la fecha actual que se te da. Si no se dice fecha, deja null.
+- Comisiones: si el usuario no la dice, deja null (la app propone la suya). Si dice que no hubo comisión o que es un plan de ahorro, 0.
 - Números: el usuario escribe en español («182,50» es 182.5). Si un dato no se dice, deja null; no lo inventes.
 - Usa siempre los ids de posición y lote que aparecen en el contexto.
 

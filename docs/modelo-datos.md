@@ -139,6 +139,7 @@ Es una caché: se puede borrar sin perder nada.
 | `schemaVersion` | 1 | 1 | Versión del formato |
 | `devMode` | booleano | `false` | Muestra la pestaña «Dev» |
 | `theme` | `light`, `dark` o `system` | `system` | Tema de la interfaz |
+| `defaultFee` | número entre 0 y 1000, o `null` | `null` | Comisión por orden en euros que se propone al comprar y vender; `null` = sin comisión fija |
 
 Un valor ausente o no válido toma el valor por defecto.
 
