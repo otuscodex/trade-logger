@@ -25,8 +25,10 @@ Tradegate) del que sale el precio. En este orden:
    - Se añade un valor por ISIN (precisión total: Yahoo da sus tickers y se elige la bolsa).
    - Toda posición cuelga de un valor. Se pueden seguir valores sin inversión, actual o pasada. Una
      compra de un valor que no está en la lista lo añade automáticamente.
-   - Un valor se puede **ocultar** si no tiene posición abierta (con opción de ver los ocultos) y
-     **eliminar** solo si no tiene ninguna operación, ni actual ni pasada.
+   - Un valor **sin ninguna operación** se puede **eliminar**. Con operaciones no se puede eliminar.
+   - Un valor con **operaciones pasadas y sin posición abierta** se puede **ocultar** para que no
+     salga en la pantalla de Valores (con opción de ver los ocultos). Es la única situación en que
+     se puede ocultar. Si se vuelve a comprar, reaparece automáticamente.
    - Migración: cada posición existente crea su valor. Las que no tengan ISIN quedan marcadas «ISIN
      pendiente» para completarlo, sin bloquear nada. Cambia el modelo de datos (nueva versión del
      fichero con su conversión).

@@ -602,8 +602,8 @@ Se acuerda con el propietario una pantalla de Valores, anotada como propuesta en
   adelante.
 - El ISIN identifica cada valor y pasa a ser obligatorio; las posiciones antiguas sin ISIN quedan
   como «ISIN pendiente».
-- Toda posición cuelga de un valor. Un valor se puede ocultar sin posición abierta y eliminar solo
-  sin operaciones.
+- Toda posición cuelga de un valor. Sin operaciones, un valor se puede eliminar. Con operaciones
+  pasadas y sin posición abierta, se puede ocultar, y reaparece solo si se vuelve a comprar.
 - Buscar por nombre: Yahoo no da el ISIN, así que lo propone Claude y la app lo comprueba con una
   búsqueda del ISIN en Yahoo antes de darlo por bueno.
 - El intérprete mantiene la regla de confirmar siempre: con una sola opción si está clarísimo.
