@@ -6,6 +6,11 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Una sola bolsa por valor.** Tus posiciones toman ahora el precio de la misma bolsa que su
+  valor: la principal (por ejemplo, Nasdaq para Tesla), pasado a euros. Al abrir esta versión, tus
+  valores se pasan solos a su bolsa principal y queda anotado en el historial. Al añadir un valor,
+  la bolsa principal es la que se propone.
+
 - **Ficha del valor más clara.** Muestra solo lo útil: precio, variación del día (también lo que
   supone en tu posición) y tu posición con su valor y resultado. Los precios y la gráfica salen de
   la bolsa principal del valor, que aparece arriba junto al tipo (por ejemplo, Nasdaq para Tesla).
@@ -19,8 +24,7 @@ Ya disponible en Trade Logger Beta.
   más se parecen.
 
 - **Buscar valores por nombre.** Al añadir un valor ya no hace falta saber el ISIN: escribe
-  «Tesla» y te muestro los que más se parecen, con su ISIN comprobado y la bolsa recomendada para el
-  precio en euros. Si tienes el ISIN, sigue siendo la forma más precisa. Necesita la clave de Claude
+  «Tesla» y te muestro los que más se parecen, con su ISIN comprobado y su bolsa principal. Si tienes el ISIN, sigue siendo la forma más precisa. Necesita la clave de Claude
   para proponer el ISIN; sin ella, lo escribes tú.
 
 - **Valores en seguimiento.** Nueva pestaña Valores con las acciones, ETF y ETC que sigues, los

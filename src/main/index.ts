@@ -11,6 +11,7 @@ import { registerDevIpc } from './dev'
 import { registerTaxIpc } from './tax'
 import { registerBackupIpc } from './backup'
 import { registerImportIpc } from './importer'
+import { registerMarketsIpc } from './markets'
 import { registerSecuritySearchIpc } from './securitySearch'
 import { APP_NAME, IS_BETA } from '../shared/edition'
 
@@ -146,6 +147,7 @@ registerTaxIpc(() => mainWindow)
 registerBackupIpc(() => mainWindow)
 registerImportIpc(() => mainWindow)
 registerSecuritySearchIpc()
+registerMarketsIpc()
 ipcMain.handle('update:get-status', () => lastStatus)
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged) return

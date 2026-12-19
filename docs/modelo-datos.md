@@ -42,8 +42,8 @@ PositionsFile
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `isin` | texto o `null` | Código ISIN en mayúsculas, validado con su dígito de control y único. `null` («ISIN pendiente») solo en valores que vienen de posiciones antiguas sin ISIN |
-| `ticker` | texto | Símbolo de Yahoo Finance del que sale el precio, en mayúsculas (`TL0.DE`, `AAPL`) |
-| `exchange` | texto | Bolsa, tal como la da Yahoo. Ticker y bolsa no se repiten entre valores |
+| `ticker` | texto | Símbolo de Yahoo Finance del que sale el precio, en mayúsculas (`TSLA`, `SAP.DE`); el de su bolsa principal salvo que se cambie a mano |
+| `exchange` | texto | Bolsa, con nombre legible desde la 0.1.41 («Nasdaq», «Xetra»; antes, tal como la daba Yahoo). Ticker y bolsa no se repiten entre valores |
 | `name` | texto | Nombre del valor |
 | `kind` | `stock`, `etf`, `etc` o `null` | Acción, ETF o ETC; `null` si no se sabe (valores creados al convertir posiciones antiguas) |
 | `hidden` | booleano | Oculto en la lista de Valores. Solo puede ser `true` si el valor tiene posición y no está abierta |
@@ -231,6 +231,7 @@ Es una caché: se puede borrar sin perder nada.
 | `devMode` | booleano | `false` | Muestra la pestaña «Dev» |
 | `theme` | `light`, `dark` o `system` | `system` | Tema de la interfaz |
 | `defaultFee` | número entre 0 y 1000, o `null` | `null` | Comisión por orden en euros que se propone al comprar y vender; `null` = sin comisión fija |
+| `primaryMarkets` | booleano | `false` | Los valores ya se pasaron una vez a su bolsa principal (0.1.41); no se cambia desde la app |
 
 Un valor ausente o no válido toma el valor por defecto.
 

@@ -105,14 +105,11 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
    bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
    «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (búsqueda por ISIN o
    por nombre, ver «Buscar valores por nombre»; los datos se rellenan solos al elegir). Detalle de cada valor
-   tomado de su bolsa principal (la del país emisor según el ISIN, por ejemplo Nasdaq para Tesla;
-   si no la hay, la primera que da Yahoo al buscar el ISIN): en la cabecera, chips con el tipo, la
-   bolsa principal con nombre legible («Nasdaq», no «NasdaqGS») y el ISIN; tres cifras: precio en
-   euros (con el precio y la hora en esa bolsa), variación del día (en % y en euros por acción y en
-   la posición) y tu posición (acciones y, si está abierta, su valor y el resultado latente); y una
-   gráfica de esa bolsa en euros con periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres
-   diarios hasta 1 año y semanales a partir de ahí). El precio de las posiciones sigue saliendo del
-   ticker guardado. Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
+   (ver «Bolsa principal»): en la cabecera, chips con el tipo, la bolsa con nombre legible
+   («Nasdaq», no «NasdaqGS») y el ISIN; tres cifras: precio en euros (con el precio y la hora en esa
+   bolsa), variación del día (en % y en euros por acción y en la posición) y tu posición (acciones
+   y, si está abierta, su valor y el resultado latente); y una gráfica en euros con periodos de 1
+   mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a partir de ahí). Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
    comprar. Los precios de las posiciones abiertas y de los valores visibles se actualizan al abrir
    y cada 5 minutos; los datos básicos se piden al abrir el detalle (5 minutos en memoria).
 3. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
@@ -207,7 +204,7 @@ modo oscuro.
 - `propose_add_security` («añade Tesla como valor», «quiero seguir el MSCI World») lleva el ISIN, si
   el usuario lo da, o el nombre del valor. La app va a Valores y abre «Añadir valor» con esa búsqueda
   hecha (ver «Buscar valores por nombre»). Siempre se confirma: si hay un único valor con el ISIN
-  comprobado, se ofrece solo ese en su bolsa recomendada, para pulsarlo, con un enlace para ver
+  comprobado, se ofrece solo ese en su bolsa principal, para pulsarlo, con un enlace para ver
   todas las opciones; si no, se muestran todas. Un valor que ya se sigue, o que no es acción, ETF o
   ETC, se rechaza.
 - `propose_dividend` lleva bruto, retenciones y neto; si el usuario solo dice lo cobrado, es el neto
@@ -239,14 +236,32 @@ modo oscuro.
   de cada uno, o null si no lo sabe con seguridad. La app agrupa los candidatos por ISIN y comprueba
   cada uno buscándolo en Yahoo: solo se muestra si la búsqueda devuelve alguno de sus tickers o un
   valor con el mismo nombre. Sin clave de Claude no se busca por nombre y se pide buscar por ISIN.
-- Cada opción muestra nombre, ISIN, tipo y sus bolsas, primero la recomendada para el precio en
-  euros (Xetra, Tradegate, Frankfurt, Madrid, otras europeas, el resto). Al pulsar una, la app
+- Cada opción muestra nombre, ISIN, tipo y sus bolsas, primero la principal (ver «Bolsa
+  principal»). Al pulsar una, la app
   comprueba el ticker y rellena sola ISIN, ticker, nombre, bolsa y tipo; se ve un resumen (nombre,
   ISIN, ticker, bolsa y precio en euros), el tipo para revisarlo y «Elegir otro».
 - Debajo de los resultados, y en el aviso cuando no se encuentra nada, se sugiere localizar el ISIN
   (por ejemplo, en la ficha del valor en el bróker) y buscar por ISIN.
 - Envía a Anthropic el texto buscado y los candidatos de Yahoo (ticker, nombre, bolsa y tipo). Ningún
   dato del usuario.
+
+## Bolsa principal
+
+- Cada valor toma sus precios de un ticker, el de su bolsa principal, y su posición usa el mismo:
+  lista y ficha del valor, posiciones y gráficas muestran la misma cotización, pasada a
+  euros si cotiza en otra divisa.
+- El ISIN solo dice el país emisor, no la bolsa. La bolsa principal es, entre las que da Yahoo al
+  buscar el ISIN, la del país emisor (US: Nasdaq, NYSE, NYSE American, NYSE Arca o Cboe; DE: Xetra;
+  ES: Bolsa de Madrid; FR, NL, BE, PT: Euronext; IT, GB, CH y otras) o, si no hay ninguna (por
+  ejemplo, ETF irlandeses), la primera de Yahoo, que va por relevancia.
+- Las bolsas se muestran con nombre legible a partir del código de Yahoo (NMS, NGM y NCM son
+  «Nasdaq»; NYQ, «NYSE»; GER, «Xetra»…).
+- Al buscar un ISIN (añadir valor, comprar un valor nuevo, editar valor, importación) la bolsa
+  principal va primero y es la que se propone. Se puede elegir otra con «Editar valor».
+- Una sola vez, al abrir la 0.1.41, cada valor con ISIN pasa al ticker de su bolsa principal, con su
+  posición, y queda anotado en el historial. Se saltan las posiciones antiguas que no están en euros.
+  Si Yahoo no responde se reintenta en el siguiente arranque; cuando termina se anota
+  `primaryMarkets` en `settings.json` y no se repite.
 
 ## Importar historial desde Excel
 

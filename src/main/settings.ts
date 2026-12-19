@@ -15,7 +15,8 @@ export function readSettings(): AppSettings {
       schemaVersion: 1,
       devMode: typeof raw.devMode === 'boolean' ? raw.devMode : DEFAULT_SETTINGS.devMode,
       theme: THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : DEFAULT_SETTINGS.theme,
-      defaultFee: isValidFee(raw.defaultFee) ? raw.defaultFee : DEFAULT_SETTINGS.defaultFee
+      defaultFee: isValidFee(raw.defaultFee) ? raw.defaultFee : DEFAULT_SETTINGS.defaultFee,
+      primaryMarkets: raw.primaryMarkets === true
     }
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -29,6 +30,11 @@ function writeSettings(settings: AppSettings): void {
   const tmp = `${file}.tmp`
   writeFileSync(tmp, JSON.stringify(settings, null, 2), 'utf8')
   renameSync(tmp, file)
+}
+
+// Anota que los valores ya se pasaron a su bolsa principal, para no repetirlo.
+export function markPrimaryMarkets(): void {
+  writeSettings({ ...readSettings(), primaryMarkets: true })
 }
 
 // Solo acepta las claves y tipos conocidos.
@@ -48,7 +54,7 @@ export function applyTheme(theme: Theme = readSettings().theme): void {
 
 // Restaura unos ajustes completos (de una copia), validándolos igual que un cambio normal.
 export function writeAllSettings(settings: Partial<AppSettings>): void {
-  const next = applyPatch({ ...DEFAULT_SETTINGS }, settings)
+  const next = { ...applyPatch({ ...DEFAULT_SETTINGS }, settings), primaryMarkets: settings.primaryMarkets === true }
   writeSettings(next)
   applyTheme(next.theme)
 }
