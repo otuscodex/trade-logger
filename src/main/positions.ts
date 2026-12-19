@@ -11,6 +11,10 @@ import {
   migratePositionsV1,
   migratePositionsV2,
   migratePositionsV3,
+  migratePositionsV4,
+  applySplit,
+  lastSplit,
+  splitLabel,
   normalizeIsin,
   planSale,
   POSITIONS_SCHEMA_VERSION,
@@ -28,6 +32,8 @@ import {
   type PositionsFileV1,
   type PositionsFileV2,
   type PositionsFileV3,
+  type PositionsFileV4,
+  type SplitInput,
   type Sale,
   type SellInput
 } from '../shared/positions'
@@ -162,6 +168,14 @@ function lastSoldLotDate(position: Position): string | null {
   return sold.length ? sold[sold.length - 1] : null
 }
 
+// Tras registrar un split, todo está en acciones nuevas: no se puede añadir una operación anterior.
+function assertAfterSplits(position: Position, d: string, what: string): void {
+  const last = lastSplit(position)
+  if (last && d < last.date) {
+    throw new UserError(`${what} no puede ser anterior al split del ${fmt(last.date)}. Deshaz antes el split.`)
+  }
+}
+
 function assertFifoDate(position: Position, d: string): void {
   const limit = lastSoldLotDate(position)
   if (limit && d < limit) {
@@ -204,6 +218,7 @@ function buy(input: BuyInput): PositionsFile {
   }
   if (position) {
     assertFifoDate(position, lot.date)
+    assertAfterSplits(position, lot.date, 'Una compra')
     if (code && !position.isin) position.isin = code
   } else {
     position = {
@@ -216,6 +231,7 @@ function buy(input: BuyInput): PositionsFile {
       lots: [],
       sales: [],
       dividends: [],
+      splits: [],
       createdAt: new Date().toISOString()
     }
     data.positions.push(position)
@@ -244,6 +260,7 @@ function sell(input: SellInput): PositionsFile {
   if (d < newest) throw new UserError(`La venta no puede ser anterior a la compra del ${fmt(newest)}.`)
   const prev = lastSale(position)
   if (prev && d < prev.date) throw new UserError(`La venta no puede ser anterior a la última venta (${fmt(prev.date)}).`)
+  assertAfterSplits(position, d, 'Una venta')
   const sale: Sale = {
     id: randomUUID(),
     date: d,
@@ -287,6 +304,9 @@ function updateLot(positionId: string, lotId: string, patch: LotPatch): Position
   if (patch.date !== undefined && patch.date !== lot.date) {
     const d = date(patch.date)
     assertFifoDate(position, d)
+    // Un lote no puede cruzar la fecha de un split: sus acciones están en antiguas o en nuevas.
+    const crosses = position.splits.find((s) => (lot.date < s.date) !== (d < s.date))
+    if (crosses) throw new UserError(`Hay un split el ${fmt(crosses.date)}: el lote no puede pasar al otro lado de esa fecha.`)
     changes.push(`fecha ${fmt(lot.date)} → ${fmt(d)}`)
     lot.date = d
   }
@@ -385,6 +405,80 @@ function deleteDividend(positionId: string, dividendId: string): PositionsFile {
   if (!dividend) throw new UserError('No encuentro ese dividendo.')
   position.dividends = position.dividends.filter((d) => d.id !== dividendId)
   log(data, position, 'delete-dividend', `Se borró el dividendo de ${dividendText(dividend, position.currency)}.`)
+  save(data)
+  return data
+}
+
+// --- Splits ---
+
+function ratio(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1_000_000) {
+    throw new UserError(`${field} debe ser un número mayor que cero.`)
+  }
+  if (roundQuantity(value) !== value) throw new UserError(`${field} admite como máximo 6 decimales.`)
+  return value
+}
+
+function addSplit(input: SplitInput): PositionsFile {
+  const data = load()
+  const position = findPosition(data, input?.positionId)
+  const d = date(input.date)
+  const from = ratio(input.from, 'Las acciones antiguas')
+  const to = ratio(input.to, 'Las acciones nuevas')
+  if (from === to) throw new UserError('Las acciones antiguas y las nuevas no pueden ser iguales.')
+  if (!position.lots.some((l) => l.date < d)) throw new UserError('No hay compras anteriores a esa fecha.')
+  const later = position.sales.filter((s) => s.date >= d).map((s) => s.date).sort()
+  if (later.length) throw new UserError(`Hay una venta el ${fmt(later[0])}, en o después del split. Deshaz antes esa venta.`)
+  const prev = lastSplit(position)
+  if (prev && d <= prev.date) throw new UserError(`Ya hay un split el ${fmt(prev.date)}: registra los splits en orden.`)
+  // Se prueba en una copia y solo se guarda si todas las cantidades siguen siendo válidas.
+  const copy = structuredClone(position)
+  const changes = applySplit(copy, d, from, to)
+  const bad =
+    copy.lots.some((l) => !(l.quantity > 0) || !Number.isFinite(l.price)) ||
+    copy.sales.some((s) => !(s.quantity > 0) || !Number.isFinite(s.price) || s.parts.some((p) => !(p.quantity > 0)))
+  if (bad) throw new UserError('El contrasplit deja alguna cantidad por debajo de 0,000001 acciones; no se puede registrar.')
+  position.lots = copy.lots
+  position.sales = copy.sales
+  position.splits.push({ id: randomUUID(), date: d, from, to, lots: changes.lots, sales: changes.sales })
+  const open = roundQuantity(position.lots.reduce((t, l) => t + l.quantity, 0) - position.sales.reduce((t, s) => t + s.quantity, 0))
+  log(data, position, 'split',
+    `Split ${splitLabel({ from, to })} el ${fmt(d)}: ${changes.lots.length} ${changes.lots.length === 1 ? 'lote ajustado' : 'lotes ajustados'}; quedan ${sharesText(open)} abiertas.`)
+  save(data)
+  return data
+}
+
+// Deshace el último split, si no hay ventas después y los lotes ajustados no se han corregido.
+function undoLastSplit(positionId: string): PositionsFile {
+  const data = load()
+  const position = findPosition(data, positionId)
+  const split = lastSplit(position)
+  if (!split) throw new UserError('Esta posición no tiene splits.')
+  const later = position.sales.filter((s) => s.date >= split.date).map((s) => s.date).sort()
+  if (later.length) throw new UserError(`Hay una venta el ${fmt(later[0])}, después del split. Deshaz antes esa venta.`)
+  for (const snap of split.lots) {
+    const lot = position.lots.find((l) => l.id === snap.id)
+    if (lot && (lot.quantity !== snap.newQuantity || lot.price !== snap.newPrice)) {
+      throw new UserError(`El lote del ${fmt(lot.date)} se corrigió después del split. Corrígelo a mano o bórralo y vuelve a registrarlo.`)
+    }
+  }
+  for (const snap of split.lots) {
+    const lot = position.lots.find((l) => l.id === snap.id)
+    if (lot) {
+      lot.quantity = snap.quantity
+      lot.price = snap.price
+    }
+  }
+  for (const snap of split.sales) {
+    const sale = position.sales.find((s) => s.id === snap.id)
+    if (sale) {
+      sale.quantity = snap.quantity
+      sale.price = snap.price
+      sale.parts = snap.parts.map((p) => ({ ...p }))
+    }
+  }
+  position.splits = position.splits.filter((s) => s.id !== split.id)
+  log(data, position, 'undo-split', `Se deshizo el split ${splitLabel(split)} del ${fmt(split.date)}.`)
   save(data)
   return data
 }
@@ -510,10 +604,22 @@ const dividendV4 = (d: any): boolean =>
   !!d && str(d.id) && str(d.date) && (d.gross === null || num(d.gross)) &&
   num(d.withholdingOrigin) && num(d.withholdingSpain) && num(d.net)
 
+const dividendsV4 = (p: any): boolean => isinV3(p) && Array.isArray(p.dividends) && p.dividends.every(dividendV4)
+
+function isPositionsFileV4(x: unknown): x is PositionsFileV4 {
+  const f = x as PositionsFileV4
+  return !!f && f.schemaVersion === 4 && baseShape(f, () => true, saleV2, dividendsV4)
+}
+
+const splitV5 = (s: any): boolean =>
+  !!s && str(s.id) && str(s.date) && num(s.from) && s.from > 0 && num(s.to) && s.to > 0 &&
+  Array.isArray(s.lots) && s.lots.every((l: any) => !!l && str(l.id) && num(l.quantity) && num(l.price) && num(l.newQuantity) && num(l.newPrice)) &&
+  Array.isArray(s.sales) && s.sales.every((x: any) => !!x && str(x.id) && num(x.quantity) && num(x.price) && Array.isArray(x.parts))
+
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile
   return !!f && f.schemaVersion === POSITIONS_SCHEMA_VERSION &&
-    baseShape(f, () => true, saleV2, (p) => isinV3(p) && Array.isArray(p.dividends) && p.dividends.every(dividendV4))
+    baseShape(f, () => true, saleV2, (p) => dividendsV4(p) && Array.isArray(p.splits) && p.splits.every(splitV5))
 }
 
 // Valida un fichero (formato actual o antiguo) y lo devuelve en el formato actual, o null si no vale.
@@ -523,6 +629,7 @@ export function parsePositionsFile(x: unknown): PositionsFile | null {
   if (isPositionsFileV1(f)) f = migratePositionsV1(f)
   if (isPositionsFileV2(f)) f = migratePositionsV2(f)
   if (isPositionsFileV3(f)) f = migratePositionsV3(f)
+  if (isPositionsFileV4(f)) f = migratePositionsV4(f)
   return isPositionsFile(f) ? f : null
 }
 
@@ -556,6 +663,8 @@ export function registerPositionsIpc(): void {
   ipcMain.handle('positions:delete-dividend', (_e, positionId: string, dividendId: string) =>
     run(() => deleteDividend(positionId, dividendId))
   )
+  ipcMain.handle('positions:add-split', (_e, input: SplitInput) => run(() => addSplit(input)))
+  ipcMain.handle('positions:undo-split', (_e, positionId: string) => run(() => undoLastSplit(positionId)))
   ipcMain.handle('positions:delete-lot', (_e, positionId: string, lotId: string) =>
     run(() => deleteLot(positionId, lotId))
   )

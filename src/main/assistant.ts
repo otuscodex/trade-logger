@@ -15,7 +15,7 @@ const MODEL = 'claude-opus-5-5'
 
 const SYSTEM = `Eres el intérprete de Trade Logger, una app que registra operaciones de bolsa por lotes.
 Tu única función es convertir la frase del usuario en UNA llamada a una de estas herramientas:
-propose_buy, propose_sell, propose_dividend, propose_edit_lot, propose_delete_lot, propose_undo_last_sale o reject_request.
+propose_buy, propose_sell, propose_dividend, propose_split, propose_edit_lot, propose_delete_lot, propose_undo_last_sale o reject_request.
 
 Reglas de la app:
 - Cada compra es un lote. Las cantidades pueden tener decimales (fracciones de acción, hasta 6 decimales).
@@ -27,6 +27,9 @@ Reglas de la app:
 - Un dividendo se registra en su posición aunque ya esté vendida. Lleva el bruto y las retenciones (en origen, la del país
   del valor; española, si el bróker la aplica) y el neto cobrado. Si el usuario solo dice lo que cobró, ese es el neto y el
   bruto queda null; no lo calcules tú.
+- Un split («split 10 por 1», «desdoblamiento», «contrasplit 1 por 10», «agrupación de acciones») se registra con la fecha
+  en que se reciben las acciones nuevas y la proporción: from son las acciones antiguas y to las nuevas. Un 10 por 1 es
+  from 1, to 10; un contrasplit 1 por 10 es from 10, to 1; un 3 por 2 es from 2, to 3.
 - Solo se pueden corregir o borrar lotes con editable = true (de los que aún no se ha vendido nada).
 - Correcciones («te has equivocado», «eran 25», «el precio era…») se refieren normalmente al último registro del historial.
 - Fechas en formato AAAA-MM-DD. «hoy», «ayer», etc. se calculan con la fecha actual que se te da. Si no se dice fecha, deja null.
@@ -92,6 +95,22 @@ const TOOLS: Anthropic.Tool[] = [
         withholding_origin: { ...nullableNumber, description: 'Retención en origen' },
         withholding_spain: { ...nullableNumber, description: 'Retención española' },
         net: { ...nullableNumber, description: 'Neto cobrado' }
+      }
+    }
+  },
+  {
+    name: 'propose_split',
+    description: 'Propone registrar un split o contrasplit de una posición.',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['position_id', 'date', 'from', 'to'],
+      properties: {
+        position_id: { type: 'string' },
+        date: { ...nullableString, description: 'AAAA-MM-DD, primer día con las acciones nuevas' },
+        from: { ...nullableNumber, description: 'Acciones antiguas' },
+        to: { ...nullableNumber, description: 'Acciones nuevas en que se convierten' }
       }
     }
   },
@@ -165,7 +184,8 @@ function context(data: PositionsFile): string {
     })),
     open_shares: roundQuantity(openLots(p).reduce((t, l) => t + l.quantity, 0)),
     has_sales: p.sales.length > 0,
-    dividends: p.dividends.length
+    dividends: p.dividends.length,
+    splits: p.splits.map((s) => ({ date: s.date, from: s.from, to: s.to }))
   }))
   const recent = data.history.slice(-5).map((h) => ({ at: h.at, ticker: h.ticker, kind: h.kind, summary: h.summary }))
   const today = new Date().toISOString().slice(0, 10)
@@ -206,6 +226,12 @@ function toProposal(name: string, input: Record<string, unknown>, data: Position
         gross: numOrNull(input['gross']), withholdingOrigin: numOrNull(input['withholding_origin']),
         withholdingSpain: numOrNull(input['withholding_spain']), net: numOrNull(input['net'])
       }
+    }
+    case 'propose_split': {
+      const p = position(input['position_id'])
+      if (!p) return 'No encuentro esa posición.'
+      const ratio = (v: unknown): number | null => (isNum(v) && v > 0 ? v : null)
+      return { kind: 'split', positionId: p.id, date: dateOrNull(input['date']), from: ratio(input['from']), to: ratio(input['to']) }
     }
     case 'propose_edit_lot': {
       const p = position(input['position_id'])

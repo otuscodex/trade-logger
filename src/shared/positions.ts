@@ -10,6 +10,10 @@
 // - Dividendo: cada cobro, con el bruto, las retenciones y el neto. El rendimiento usa el bruto: las
 //   retenciones se anotan para la declaración, pero no restan. Si solo se conoce el neto, el bruto
 //   queda pendiente y mientras tanto el rendimiento usa el neto.
+// - Split: cambia el número de acciones sin cambiar lo invertido («10 por 1»: cada acción pasa a ser
+//   10). Al registrarlo, los lotes anteriores y sus ventas pasan a las acciones nuevas, con el precio
+//   ajustado para que el coste y los ingresos no cambien, como hacen Yahoo y los brókers con el
+//   histórico. Guarda cómo estaban para poder deshacerlo.
 // - Historial: registro de todo lo que ha pasado (compras, ventas, correcciones y borrados).
 
 export interface Lot {
@@ -46,6 +50,19 @@ export interface Dividend {
   net: number // lo cobrado
 }
 
+// Cómo estaban un lote o una venta antes de un split, y cómo quedaron, para poder deshacerlo.
+export interface SplitLotSnapshot { id: string; quantity: number; price: number; newQuantity: number; newPrice: number }
+export interface SplitSaleSnapshot { id: string; quantity: number; price: number; parts: SalePart[] }
+
+export interface Split {
+  id: string
+  date: string // primer día con las acciones nuevas
+  from: number // acciones antiguas…
+  to: number // …que pasan a ser estas (10 por 1: from 1, to 10; contrasplit 1 por 10: from 10, to 1)
+  lots: SplitLotSnapshot[]
+  sales: SplitSaleSnapshot[]
+}
+
 export interface Position {
   id: string
   ticker: string // símbolo de Yahoo Finance del que se toma el precio
@@ -56,12 +73,14 @@ export interface Position {
   lots: Lot[]
   sales: Sale[]
   dividends: Dividend[]
+  splits: Split[]
   createdAt: string
 }
 
 export type HistoryKind =
   | 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale' | 'edit-position'
   | 'dividend' | 'edit-dividend' | 'delete-dividend'
+  | 'split' | 'undo-split'
 
 export interface HistoryEntry {
   id: string
@@ -73,7 +92,7 @@ export interface HistoryEntry {
   summary: string
 }
 
-export const POSITIONS_SCHEMA_VERSION = 4
+export const POSITIONS_SCHEMA_VERSION = 5
 
 export interface PositionsFile {
   schemaVersion: typeof POSITIONS_SCHEMA_VERSION
@@ -111,6 +130,13 @@ export interface DividendInput {
   withholdingOrigin: number
   withholdingSpain: number
   net: number // con bruto se recalcula: bruto − retenciones
+}
+
+export interface SplitInput {
+  positionId: string
+  date: string
+  from: number
+  to: number
 }
 
 export interface PositionPatch {
@@ -265,6 +291,56 @@ export function summarize(position: Position): PositionSummary {
   }
 }
 
+// --- Splits ---
+
+// El último split por fecha: separa las operaciones en acciones antiguas y nuevas.
+export function lastSplit(position: Position): Split | undefined {
+  return position.splits.reduce<Split | undefined>((last, s) => (!last || s.date >= last.date ? s : last), undefined)
+}
+
+export function splitLabel(s: { from: number; to: number }): string {
+  const n = (x: number): string => x.toLocaleString('es-ES', { maximumFractionDigits: 6 })
+  return s.to >= s.from ? `${n(s.to)} por ${n(s.from)}` : `contrasplit ${n(s.to)} por ${n(s.from)}`
+}
+
+// Aplica un split a una copia de la posición: los lotes anteriores a la fecha y sus ventas pasan a
+// las acciones nuevas. Las cantidades se redondean a 6 decimales de forma acumulada dentro de cada
+// lote, para que lo vendido y lo que queda sigan sumando exactamente el lote. El precio se ajusta
+// para que acciones × precio (coste o ingreso) no cambie. Devuelve los cambios hechos.
+export function applySplit(position: Position, date: string, from: number, to: number): { lots: SplitLotSnapshot[]; sales: SplitSaleSnapshot[] } {
+  const r = to / from
+  const scale = (q: number): number => roundQuantity(q * r)
+  const before = position.lots.filter((l) => l.date < date)
+  const affectedSales = position.sales.filter((s) => s.date < date)
+  const saleSnaps: SplitSaleSnapshot[] = affectedSales.map((s) => ({ id: s.id, quantity: s.quantity, price: s.price, parts: s.parts.map((p) => ({ ...p })) }))
+  const lotSnaps: SplitLotSnapshot[] = []
+  for (const lot of before) {
+    // Partes de este lote en orden de venta, con su acumulado.
+    let cum = 0
+    let cumNew = 0
+    for (const sale of [...affectedSales].sort((a, b) => a.date.localeCompare(b.date))) {
+      for (const part of sale.parts) {
+        if (part.lotId !== lot.id) continue
+        cum = roundQuantity(cum + part.quantity)
+        const next = scale(cum)
+        part.quantity = roundQuantity(next - cumNew)
+        cumNew = next
+      }
+    }
+    const newQuantity = cum === lot.quantity ? cumNew : Math.max(scale(lot.quantity), cumNew)
+    const newPrice = (lot.quantity * lot.price) / newQuantity
+    lotSnaps.push({ id: lot.id, quantity: lot.quantity, price: lot.price, newQuantity, newPrice })
+    lot.quantity = newQuantity
+    lot.price = newPrice
+  }
+  for (const sale of affectedSales) {
+    const q = roundQuantity(sale.parts.reduce((t, p) => t + p.quantity, 0))
+    sale.price = (sale.quantity * sale.price) / q
+    sale.quantity = q
+  }
+  return { lots: lotSnaps, sales: saleSnaps }
+}
+
 // Lo que cuenta un dividendo para el rendimiento: el bruto o, si falta, el neto.
 export function dividendIncome(d: Dividend): number {
   return d.gross ?? d.net
@@ -322,13 +398,25 @@ export function lastSale(position: Position): Sale | undefined {
 // datos; la forma final se comprueba después, en el proceso principal.
 
 // Formato 2 (0.1.25-0.1.26): las posiciones no tenían ISIN.
-// Formato 3 (0.1.27-0.1.28): sin dividendos.
-type PositionV3 = Omit<Position, 'dividends'>
-export interface PositionsFileV3 { schemaVersion: 3; positions: PositionV3[]; history: HistoryEntry[] }
+// Formato 4 (0.1.29-0.1.31): sin splits.
+type PositionV4 = Omit<Position, 'splits'>
+export interface PositionsFileV4 { schemaVersion: 4; positions: PositionV4[]; history: HistoryEntry[] }
 
-export function migratePositionsV3(old: PositionsFileV3): PositionsFile {
+export function migratePositionsV4(old: PositionsFileV4): PositionsFile {
   return {
     schemaVersion: POSITIONS_SCHEMA_VERSION,
+    history: old.history ?? [],
+    positions: old.positions.map((p) => ({ ...p, splits: [] }))
+  }
+}
+
+// Formato 3 (0.1.27-0.1.28): sin dividendos.
+type PositionV3 = Omit<PositionV4, 'dividends'>
+export interface PositionsFileV3 { schemaVersion: 3; positions: PositionV3[]; history: HistoryEntry[] }
+
+export function migratePositionsV3(old: PositionsFileV3): PositionsFileV4 {
+  return {
+    schemaVersion: 4,
     history: old.history ?? [],
     positions: old.positions.map((p) => ({ ...p, dividends: [] }))
   }

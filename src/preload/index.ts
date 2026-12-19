@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
-import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput } from '../shared/positions'
+import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput, SplitInput } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
 import type { LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
@@ -32,6 +32,8 @@ const api = {
     ipcRenderer.invoke('positions:update-dividend', dividendId, input),
   deleteDividend: (positionId: string, dividendId: string): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:delete-dividend', positionId, dividendId),
+  addSplit: (input: SplitInput): Promise<PositionsResult> => ipcRenderer.invoke('positions:add-split', input),
+  undoLastSplit: (positionId: string): Promise<PositionsResult> => ipcRenderer.invoke('positions:undo-split', positionId),
   deleteLot: (positionId: string, lotId: string): Promise<PositionsResult> =>
     ipcRenderer.invoke('positions:delete-lot', positionId, lotId),
   undoLastSale: (positionId: string): Promise<PositionsResult> =>
