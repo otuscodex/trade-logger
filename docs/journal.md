@@ -593,3 +593,17 @@ flujo completo en la interfaz y el proceso principal, la petición a la API cont
 que imita el streaming, y la reconstrucción con una interpretación simulada de un libro real del
 propietario (fuera del repo): sin errores, todos los saldos cuadran y el realizado coincide con el de
 su Excel salvo por una devolución de prima, que aquí reduce el coste como corresponde.
+
+## 2026-12-19 · Valores en seguimiento: propuesta anotada (0.1.35)
+
+Se acuerda con el propietario una pantalla de Valores, anotada como propuesta en tres pasos
+(pantalla y migración, búsqueda por nombre, intérprete). Decisiones:
+- Solo acciones, ETF y ETC. Las criptomonedas quedan fuera de la app; bonos y fondos, para más
+  adelante.
+- El ISIN identifica cada valor y pasa a ser obligatorio; las posiciones antiguas sin ISIN quedan
+  como «ISIN pendiente».
+- Toda posición cuelga de un valor. Sin operaciones, un valor se puede eliminar. Con operaciones
+  pasadas y sin posición abierta, se puede ocultar, y reaparece solo si se vuelve a comprar.
+- Buscar por nombre: Yahoo no da el ISIN, así que lo propone Claude y la app lo comprueba con una
+  búsqueda del ISIN en Yahoo antes de darlo por bueno.
+- El intérprete mantiene la regla de confirmar siempre: con una sola opción si está clarísimo.
