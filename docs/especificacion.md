@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.29
+**Versión descrita:** 0.1.30
 
 ## Qué es
 
@@ -41,6 +41,10 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
   dividendo no puede ser anterior a la primera compra de la posición, pero sí posterior a venderlo
   todo. El rendimiento usa el **bruto** (las retenciones no restan: se anotan para la declaración);
   si falta, usa el neto. No se puede borrar el último lote de una posición con dividendos.
+- Retorno total de una posición = resultado realizado + dividendos (brutos, o netos si falta el
+  bruto) + resultado latente. El porcentaje es sobre lo invertido: el coste de todas sus compras con
+  comisiones, también las ya vendidas. Sin precio actual, lo abierto no suma y se marca «sin
+  latente»; una posición cerrada no necesita precio.
 - Fechas nunca futuras; comisiones ≥ 0.
 - Comisión por defecto (Ajustes): la comisión por orden del bróker, en euros. Se propone en cada
   compra (comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
@@ -62,8 +66,9 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 ## Pantallas
 
 1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
-2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
-   precio actual, coste, valor, resultado latente y realizado); detalle con gráfico de evolución,
+2. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
+   precio medio, precio actual, coste, valor, resultado latente, realizado, dividendos y retorno
+   total); detalle con gráfico de evolución,
    lotes, ventas y dividendos (registrar, corregir y borrar).
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
