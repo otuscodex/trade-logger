@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.28
+**Versión descrita:** 0.1.29
 
 ## Qué es
 
@@ -18,7 +18,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 | Posición | Todo lo que se tiene de un valor. Una por ISIN (o, sin ISIN, por ticker y bolsa), con todos los importes en euros. |
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
-| Historial | Registro de cada compra, venta, corrección, borrado y venta deshecha. |
+| Dividendo | Cada cobro de una posición, abierta o ya vendida: fecha, bruto, retención en origen, retención española y neto. Si solo se conoce el neto, el bruto queda pendiente. |
+| Historial | Registro de cada compra, venta, dividendo, corrección, borrado y venta deshecha. |
 
 ## Reglas de negocio
 
@@ -35,6 +36,11 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 - Las comisiones de un lote vendido en parte se reparten en proporción a las acciones: la parte
   vendida se lleva su parte de comisión de compra, y lo que queda abierto conserva el resto de la
   comisión de compra y de la de venta prevista.
+- Dividendos: con bruto, el neto es bruto − retención en origen − retención española (a céntimos) y
+  las retenciones no pueden superarlo; sin bruto, solo se guarda el neto y las retenciones son 0. Un
+  dividendo no puede ser anterior a la primera compra de la posición, pero sí posterior a venderlo
+  todo. El rendimiento usa el **bruto** (las retenciones no restan: se anotan para la declaración);
+  si falta, usa el neto. No se puede borrar el último lote de una posición con dividendos.
 - Fechas nunca futuras; comisiones ≥ 0.
 - Comisión por defecto (Ajustes): la comisión por orden del bróker, en euros. Se propone en cada
   compra (comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
@@ -58,7 +64,7 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas (lotes, acciones, precio medio,
    precio actual, coste, valor, resultado latente y realizado); detalle con gráfico de evolución,
-   lotes y ventas.
+   lotes, ventas y dividendos (registrar, corregir y borrar).
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
    y resultado en euros; totales de ganancias, pérdidas y saldo neto; avisos; exportación a CSV y PDF.
@@ -79,7 +85,7 @@ segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión s
 
 Formularios: nueva compra (ISIN con búsqueda en Yahoo de sus tickers, comprobación del ticker),
 editar valor (ticker, bolsa, nombre e ISIN; cambiar el ticker solo cambia de dónde sale el precio),
-venta, corrección de lote. Confirmaciones
+venta, dividendo (el neto se calcula a partir del bruto y las retenciones), corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
 
 ## Gráfico de evolución
@@ -109,7 +115,7 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 
 ## Exportar y copia de seguridad
 
-- **CSV de operaciones:** una fila por compra (lote) y otra por venta, en formato de Excel en
+- **CSV de operaciones:** una fila por compra (lote), por venta y por dividendo, en formato de Excel en
   español (`;`, coma decimal, BOM UTF-8). Solo para consultar; no se puede importar.
 - **Copia de seguridad:** un único JSON (`trade-logger-backup`, versión 1) con las posiciones y los
   ajustes. No incluye la clave de Claude ni la caché de precios. Formato en
@@ -132,8 +138,10 @@ modo oscuro.
 - Texto libre en lenguaje natural. La app no tiene dictado: cómo llega el texto (teclado, un
   dictado propio del usuario…) es cosa de cada uno.
 - Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
-- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_edit_lot`, `propose_delete_lot`,
-  `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
+- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_edit_lot`,
+  `propose_delete_lot`, `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
+- `propose_dividend` lleva bruto, retenciones y neto; si el usuario solo dice lo cobrado, es el neto
+  y el bruto queda vacío (el modelo no lo calcula).
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
 - Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.

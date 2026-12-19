@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -15,7 +15,10 @@ import {
   normalizeIsin,
   saleResult,
   summarize,
+  dividendsTotal,
   type BuyInput,
+  type Dividend,
+  type DividendInput,
   type PositionPatch,
   type HistoryEntry,
   type Lot,
@@ -43,11 +46,13 @@ const logo = IS_BETA ? logoBeta : logoNormal
 
 type BuyInitial = { ticker?: string; isin?: string | null; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
 type SellInitial = { quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null }
+type DividendInitial = { date?: string | null; gross?: number | null; withholdingOrigin?: number | null; withholdingSpain?: number | null; net?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
   | { kind: 'buy'; position?: Position; initial?: BuyInitial; fromAssistant?: boolean }
   | { kind: 'edit-position'; position: Position }
+  | { kind: 'dividend'; position: Position; dividend?: Dividend; initial?: DividendInitial; fromAssistant?: boolean }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
   | { kind: 'edit-lot'; position: Position; lot: Lot; initial?: LotInitial; fromAssistant?: boolean }
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
@@ -131,6 +136,11 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         const p = pos(proposal.positionId)
         const lot = p?.lots.find((l) => l.id === proposal.lotId)
         if (p && lot) setDialog({ kind: 'edit-lot', position: p, lot, initial: proposal.changes, fromAssistant: true })
+        break
+      }
+      case 'dividend': {
+        const p = pos(proposal.positionId)
+        if (p) setDialog({ kind: 'dividend', position: p, initial: proposal, fromAssistant: true })
         break
       }
       case 'delete-lot': {
@@ -234,6 +244,17 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           onBack={() => setView({ kind: 'list' })}
           onBuyMore={() => setDialog({ kind: 'buy', position: selected })}
           onEditPosition={() => setDialog({ kind: 'edit-position', position: selected })}
+          onAddDividend={() => setDialog({ kind: 'dividend', position: selected })}
+          onEditDividend={(dividend) => setDialog({ kind: 'dividend', position: selected, dividend })}
+          onDeleteDividend={(d) =>
+            setDialog({
+              kind: 'confirm',
+              title: 'Borrar dividendo',
+              text: `Se borrará el dividendo del ${formatDate(d.date)} de ${formatMoney(d.gross ?? d.net, selected.currency)}${d.gross === null ? ' netos' : ' brutos'}. Quedará anotado en el historial.`,
+              confirm: 'Borrar',
+              action: () => api.deleteDividend(selected.id, d.id)
+            })
+          }
           onSell={() => setDialog({ kind: 'sell', position: selected })}
           onEditLot={(lot) => setDialog({ kind: 'edit-lot', position: selected, lot })}
           onDeleteLot={(lot) =>
@@ -268,6 +289,17 @@ export default function Positions({ onHome }: { onHome: () => void }) {
 
       {dialog?.kind === 'buy' && (
         <BuyDialog defaultFee={settings.defaultFee} position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
+      )}
+      {dialog?.kind === 'dividend' && (
+        <DividendDialog
+          position={dialog.position}
+          dividend={dialog.dividend}
+          initial={dialog.initial}
+          fromAssistant={dialog.fromAssistant}
+          error={error}
+          onClose={close}
+          onSubmit={(input) => submit(dialog.dividend ? api.updateDividend(dialog.dividend.id, input) : api.addDividend(input))}
+        />
       )}
       {dialog?.kind === 'edit-position' && (
         <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
@@ -541,13 +573,16 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, quote: q, onBack, onBuyMore, onEditPosition, onSell, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
   quote: PriceQuote | null
   onBack: () => void
   onBuyMore: () => void
   onEditPosition: () => void
+  onAddDividend: () => void
+  onEditDividend: (d: Dividend) => void
+  onDeleteDividend: (d: Dividend) => void
   onSell: () => void
   onEditLot: (lot: Lot) => void
   onDeleteLot: (lot: Lot) => void
@@ -575,6 +610,7 @@ function PositionDetail({
         </div>
         <div className="header-actions">
           <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre e ISIN"><Pencil size={16} /> Editar valor</Button>
+          <Button variant="outline" onClick={onAddDividend}><Coins size={16} /> Dividendo</Button>
           <Button variant="outline" onClick={onSell} disabled={s.openLots === 0}>
             <TrendingDown size={16} /> Vender
           </Button>
@@ -592,6 +628,8 @@ function PositionDetail({
           hint={`Con comisiones de compra. Venta prevista: ${formatMoney(s.expectedSellFees, p.currency)}`} />
         <Stat label="Resultado realizado" value={p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}
           hint="Ventas menos coste y comisiones" />
+        <Stat label="Dividendos" value={p.dividends.length ? <Pnl value={dividendsTotal(p)} currency={p.currency} /> : '—'}
+          hint={p.dividends.some((d) => d.gross === null) ? 'Brutos; los que no tienen bruto cuentan por el neto' : 'Brutos, sin restar retenciones'} />
       </div>
 
       <EvolutionChart position={p} />
@@ -700,7 +738,44 @@ function PositionDetail({
           </table>
         </Card>
       )}
+      {p.dividends.length > 0 && <DividendsCard position={p} onEdit={onEditDividend} onDelete={onDeleteDividend} />}
     </div>
+  )
+}
+
+function DividendsCard({ position: p, onEdit, onDelete }: { position: Position; onEdit: (d: Dividend) => void; onDelete: (d: Dividend) => void }) {
+  const rows = [...p.dividends].sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <Card className="table-card">
+      <div className="table-toolbar"><h2>Dividendos</h2><span className="muted small">El rendimiento usa el bruto; las retenciones quedan anotadas para la declaración.</span></div>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Cobro</th>
+            <th className="num">Bruto</th>
+            <th className="num">Retención en origen</th>
+            <th className="num">Retención española</th>
+            <th className="num">Neto</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((d) => (
+            <tr key={d.id}>
+              <td>{formatDate(d.date)}</td>
+              <td className="num">{d.gross === null ? <Badge tone="warning">Pendiente</Badge> : formatMoney(d.gross, p.currency)}</td>
+              <td className="num">{d.gross === null ? '—' : formatMoney(d.withholdingOrigin, p.currency)}</td>
+              <td className="num">{d.gross === null ? '—' : formatMoney(d.withholdingSpain, p.currency)}</td>
+              <td className="num">{formatMoney(d.net, p.currency)}</td>
+              <td className="row-actions">
+                <Button variant="ghost" size="sm" onClick={() => onEdit(d)} title="Corregir"><Pencil size={14} /></Button>
+                <Button variant="ghost" size="sm" onClick={() => onDelete(d)} title="Borrar"><Trash2 size={14} /></Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
   )
 }
 
@@ -722,7 +797,10 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   'edit-lot': { text: 'Corrección', tone: 'warning' },
   'delete-lot': { text: 'Borrado', tone: 'warning' },
   'undo-sale': { text: 'Venta deshecha', tone: 'warning' },
-  'edit-position': { text: 'Corrección del valor', tone: 'warning' }
+  'edit-position': { text: 'Corrección del valor', tone: 'warning' },
+  dividend: { text: 'Dividendo', tone: 'success' },
+  'edit-dividend': { text: 'Corrección de dividendo', tone: 'warning' },
+  'delete-dividend': { text: 'Dividendo borrado', tone: 'warning' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
@@ -1050,6 +1128,88 @@ function BuyDialog({
 }
 
 // Corrige los datos del valor: el ticker del que sale el precio, la bolsa, el nombre y el ISIN.
+function DividendDialog({
+  position: p, dividend, initial, fromAssistant, error, onClose, onSubmit
+}: {
+  position: Position
+  dividend?: Dividend
+  initial?: DividendInitial
+  fromAssistant?: boolean
+  error: string | null
+  onClose: () => void
+  onSubmit: (input: DividendInput) => Promise<void>
+}) {
+  const [date, setDate] = useState(initial?.date ?? dividend?.date ?? today())
+  const gross = useNumberField(n2i(initial?.gross ?? dividend?.gross))
+  const origin = useNumberField(n2i(initial?.withholdingOrigin ?? (dividend?.gross !== null ? dividend?.withholdingOrigin : undefined)))
+  const spain = useNumberField(n2i(initial?.withholdingSpain ?? (dividend?.gross !== null ? dividend?.withholdingSpain : undefined)))
+  const net = useNumberField(n2i(initial?.net ?? dividend?.net))
+  const [local, setLocal] = useState<string | null>(null)
+  const hasGross = gross.raw.trim() !== ''
+  const computedNet = hasGross ? round2(gross.value - feeValue(origin.raw) - feeValue(spain.raw)) : null
+
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (hasGross) {
+      if (!(gross.value > 0)) return setLocal('El bruto debe ser un número mayor que cero.')
+      if (!(feeValue(origin.raw) >= 0) || !(feeValue(spain.raw) >= 0)) return setLocal('Revisa las retenciones.')
+      if (computedNet === null || computedNet < 0) return setLocal('Las retenciones no pueden superar el bruto.')
+    } else if (!(net.value > 0)) {
+      return setLocal('Escribe el bruto o, si solo lo sabes, el neto cobrado.')
+    }
+    setLocal(null)
+    await onSubmit({
+      positionId: p.id, date,
+      gross: hasGross ? gross.value : null,
+      withholdingOrigin: hasGross ? feeValue(origin.raw) : 0,
+      withholdingSpain: hasGross ? feeValue(spain.raw) : 0,
+      net: hasGross ? (computedNet as number) : net.value
+    })
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Dialog
+        title={`${dividend ? 'Corregir dividendo' : 'Dividendo'} de ${p.ticker}`}
+        description="Escribe el bruto y las retenciones: el neto se calcula. Si solo sabes el neto cobrado, deja el bruto vacío y complétalo más adelante."
+        onClose={onClose}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="submit">Guardar dividendo</Button>
+          </>
+        }
+      >
+        <AssistantNote show={fromAssistant} />
+        {(local ?? error) && <Alert>{local ?? error}</Alert>}
+        <div className="form-grid">
+          <Field label="Fecha de cobro">
+            <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label={`Bruto (${p.currency})`} hint="Antes de retenciones">
+            <input className="input" inputMode="decimal" value={gross.raw} onChange={(e) => gross.setRaw(e.target.value)} autoFocus placeholder="Pendiente" />
+          </Field>
+          <Field label={`Retención en origen (${p.currency})`} hint={p.isin ? `País del valor: ${p.isin.slice(0, 2)}` : 'La del país del valor'}>
+            <input className="input" inputMode="decimal" value={origin.raw} onChange={(e) => origin.setRaw(e.target.value)} disabled={!hasGross} placeholder="0" />
+          </Field>
+          <Field label={`Retención española (${p.currency})`} hint="Si el bróker la aplica">
+            <input className="input" inputMode="decimal" value={spain.raw} onChange={(e) => spain.setRaw(e.target.value)} disabled={!hasGross} placeholder="0" />
+          </Field>
+          <Field label={`Neto cobrado (${p.currency})`} hint={hasGross ? 'Bruto menos retenciones' : 'Lo que te ingresaron'}>
+            <input
+              className="input"
+              inputMode="decimal"
+              value={hasGross ? (computedNet !== null && Number.isFinite(computedNet) ? numberToInput(computedNet) : '') : net.raw}
+              onChange={(e) => net.setRaw(e.target.value)}
+              disabled={hasGross}
+            />
+          </Field>
+        </div>
+      </Dialog>
+    </form>
+  )
+}
+
 function EditPositionDialog({
   position: p, error, onClose, onSubmit
 }: {

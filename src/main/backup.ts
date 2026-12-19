@@ -18,7 +18,8 @@ function toCsv(data: PositionsFile): string {
   const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const rows: string[][] = [[
     'Tipo', 'Fecha', 'Ticker', 'Nombre', 'ISIN', 'Bolsa', 'Divisa', 'Acciones', 'Precio', 'Comisión',
-    'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Vendidas', 'Quedan', 'Lotes de la venta'
+    'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Vendidas', 'Quedan', 'Lotes de la venta',
+    'Bruto', 'Retención origen', 'Retención española', 'Neto'
   ]]
   for (const p of data.positions) {
     for (const l of lotsInFifoOrder(p)) {
@@ -35,6 +36,11 @@ function toCsv(data: PositionsFile): string {
         .join(', ')
       rows.push(['Venta', dmy(s.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, num(s.quantity), num(s.price), num(s.fee),
         '', num(s.eurRate), '', '', '', from])
+    }
+    for (const d of p.dividends) {
+      rows.push(['Dividendo', dmy(d.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
+        '', '', '', '', '', '', num(d.gross), d.gross === null ? '' : num(d.withholdingOrigin),
+        d.gross === null ? '' : num(d.withholdingSpain), num(d.net)])
     }
   }
   return '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'
