@@ -364,3 +364,15 @@ coincide con lotes completos: por ejemplo, 1,5 acciones de dos lotes de 1.
 - Probado con datos inventados: el reparto FIFO, las comisiones en proporción, el informe fiscal y la
   migración con cálculos a mano; el proceso principal (compra con decimales, venta entre dos lotes,
   límites, deshacer, migración del fichero) con un `electron` simulado.
+
+## 2026-12-19 · Histórico del bróker: propuestas anotadas (0.1.26)
+
+Se analiza el Excel donde el propietario lleva sus operaciones desde 2025 (unos 210 movimientos de
+35 valores por ISIN, solo con importe neto en euros) para ver qué le falta a la app para
+reconstruirlo. Se acuerda:
+- Todo en euros, como opera el bróker del propietario: la app deja de lado la divisa.
+- La app da los datos para la declaración, pero no calcula impuestos. El rendimiento usa los
+  dividendos brutos; las retenciones se anotan aparte.
+- Comisión por defecto configurable, dividendos, retorno total por posición, dividendos en el
+  informe fiscal, splits, devoluciones de prima (a mano o con el intérprete) e importación del Excel
+  con Claude, como propuestas en ese orden.
