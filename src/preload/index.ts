@@ -9,6 +9,8 @@ import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
 import type { FileActionResult, InspectResult, RestoreResult } from '../shared/backup'
 import type { ExportResult } from '../main/tax'
+import type { ApplyImportResult, ChooseResult, InterpretImportResult } from '../main/importer'
+import type { ImportHolding, ImportMovement, ImportSecurity, ImportSheetRole } from '../shared/importer'
 
 const api = {
   getVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
@@ -61,6 +63,16 @@ const api = {
   restoreBackup: (): Promise<RestoreResult> => ipcRenderer.invoke('backup:restore'),
   cancelBackup: (): Promise<void> => ipcRenderer.invoke('backup:cancel'),
   exportTax: (year: number, format: 'csv' | 'pdf'): Promise<ExportResult> => ipcRenderer.invoke('tax:export', year, format),
+  chooseImportFile: (): Promise<ChooseResult> => ipcRenderer.invoke('import:choose'),
+  interpretImport: (): Promise<InterpretImportResult> => ipcRenderer.invoke('import:interpret'),
+  cancelImportInterpretation: (): Promise<void> => ipcRenderer.invoke('import:cancel'),
+  applyImport: (input: {
+    sheets: ImportSheetRole[]
+    holdings: ImportHolding[]
+    movements: ImportMovement[]
+    options: { fee: number; securities: Record<string, ImportSecurity> }
+  }): Promise<ApplyImportResult> => ipcRenderer.invoke('import:apply', input),
+  discardImport: (): Promise<void> => ipcRenderer.invoke('import:discard'),
   onUpdateStatus: (cb: (status: unknown) => void): (() => void) => {
     const listener = (_e: unknown, status: unknown): void => cb(status)
     ipcRenderer.on('update:status', listener)

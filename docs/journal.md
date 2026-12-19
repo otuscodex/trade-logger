@@ -553,3 +553,43 @@ el valor de adquisición y tributa al vender, como más ganancia o menos pérdid
 posición; conversión 5 → 6). Herramienta `propose_capital_return` del intérprete. CSV con una fila por
 devolución. Probado con datos inventados: reparto, costes de ventas posteriores y del mismo día,
 coste abierto, informe fiscal, retorno total, split posterior, todos los bloqueos, borrado y conversión.
+
+## 2026-12-19 · Importar historial desde Excel con Claude (0.1.34)
+
+**Qué.** Pantalla para reconstruir el historial desde un libro de Excel: Claude interpreta cada
+fila, la app rehace las posiciones y el usuario revisa la relación completa (puntear, corregir o
+descartar cada fila) antes de aceptar, como pidió el propietario.
+
+**Por qué.** El propietario lleva su historial desde 2025 en un Excel, y pasarlo a mano operación
+a operación sería largo y propenso a errores.
+
+**Decisiones.**
+- Claude clasifica y copia; no calcula. Precio, comisión, FIFO, OPV y cuadres son código
+  determinista y probado, el mismo en la interfaz y en el proceso principal, que lo repite antes de
+  guardar. Lo que copia Claude se contrasta con la fila (importe, acciones, fecha e ISIN).
+- Lector de `.xlsx` propio y mínimo (ZIP con `zlib`, XML con expresiones regulares) en vez de una
+  librería: solo hacen falta valores, y así no se añade una dependencia grande. Se comprobó celda a
+  celda contra `openpyxl`: 3 887 de 3 887 iguales en un libro real, más pruebas de fechas (también
+  del sistema 1904), textos enriquecidos, prefijos de espacio de nombres y celdas combinadas.
+- Salida JSON con esquema estricto (`output_config.format`) en vez de herramientas: el modelo no
+  admite forzar una herramienta y aquí solo hace falta extraer datos. En streaming y con esfuerzo
+  `high`: es una tarea única y larga en la que importa más acertar que el coste (céntimos a pocos
+  dólares según el tamaño).
+- Comisión: la de la orden, salvo en planes de ahorro y cuando el importe no llega a ella (por
+  ejemplo, fracciones regaladas); se puede fijar fila a fila.
+- Dividendos por el neto, con el bruto pendiente: el libro solo da lo cobrado.
+- OPV: un solo lote al coste efectivo (pagos menos reembolsos). Las correcciones del bróker que se
+  compensan no se importan, pero se comprueba que suman cero.
+- Aceptar **sustituye** los datos (con copia previa): el libro es el historial completo, y mezclar
+  con lo ya registrado duplicaría operaciones.
+- Privacidad: se envía a Anthropic el contenido de las hojas visibles, sin el nombre del fichero. La
+  pantalla lo avisa antes de elegir el fichero.
+
+**Cómo.** `src/main/xlsx.ts`, `src/main/importer.ts` (IPC `import:choose`, `import:interpret`,
+`import:cancel`, `import:apply` e `import:discard`), `src/shared/importer.ts` y
+`src/renderer/src/ImportView.tsx`. `replacePositions` admite el motivo de la copia. Sin cambios en el
+formato de `positions.json`; el historial añade el tipo `import`. Probado con datos inventados: el
+flujo completo en la interfaz y el proceso principal, la petición a la API contra un servidor local
+que imita el streaming, y la reconstrucción con una interpretación simulada de un libro real del
+propietario (fuera del repo): sin errores, todos los saldos cuadran y el realizado coincide con el de
+su Excel salvo por una devolución de prima, que aquí reduce el coste como corresponde.

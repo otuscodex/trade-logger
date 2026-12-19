@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.33
+**Versión descrita:** 0.1.34
 
 ## Qué es
 
@@ -195,6 +195,53 @@ modo oscuro.
 - `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
   («vende dos lotes», «vende todo»), el modelo suma lo que queda en esos lotes.
 
+## Importar historial desde Excel
+
+Desde Ajustes («Tus datos») o desde la lista vacía. Pensado para reconstruir de una vez el historial
+llevado en un Excel.
+
+1. **Elegir el fichero** (`.xlsx`, hasta 20 MB). El proceso principal lo lee con `xlsx.ts`: valores
+   de las hojas visibles (textos, números, booleanos, fechas según el formato de la celda, valor
+   guardado de las fórmulas; las celdas tapadas por una combinación se omiten) y lo guarda en
+   memoria. Muestra hojas, filas y un coste aproximado.
+2. **Interpretar con Claude** (`claude-opus-5-5`, esfuerzo `high`, en streaming, `max_tokens`
+   64 000, salida JSON con esquema estricto, respaldo `fallbacks: "default"`). Se envía el contenido
+   de todas las hojas visibles, una línea por fila con la letra de cada columna, sin el nombre ni la
+   ruta del fichero (como máximo 400 000 caracteres). Claude **clasifica y copia, no calcula**:
+   - el papel de cada hoja (movimientos, saldos, resumen u otra) y la fila de cabecera;
+   - cada fila de las hojas de movimientos: compra (o plan de ahorro), venta, dividendo,
+     devolución de prima, pago, reembolso o adjudicación de OPV, corrección del bróker o «no se
+     importa», con fecha, ISIN, nombre, acciones y efectivo con su signo tal como están en la fila,
+     una nota y si tiene dudas;
+   - los saldos de acciones por ISIN y fecha que dé el libro (extractos, aperturas, cierres).
+3. **Revisar.** La app reconstruye todo (`buildImport`, en `src/shared/importer.ts`, el mismo
+   código en la interfaz y en el proceso principal) y muestra:
+   - cada fila con su texto original, la interpretación, el precio y la comisión deducidos, errores y
+     avisos; se puede marcar como revisada, corregir (tipo, fecha, ISIN, nombre, acciones, efectivo,
+     plan de ahorro, comisión) o descartar, con filtros (sin revisar, con avisos, no se importan);
+   - los valores con su ticker de Yahoo (se busca por ISIN y se propone el primero; editable; sin
+     ticker, el ISIN), sus operaciones y acciones al final;
+   - el cuadre de acciones con cada saldo del libro y las diferencias;
+   - la comisión por orden (la de Ajustes, editable).
+4. **Aceptar.** Solo sin errores. El proceso principal repite la reconstrucción con lo revisado,
+   valida el resultado y **sustituye** las posiciones y el historial, tras copiar el `positions.json`
+   anterior a `positions.json.antes-de-importar-<fecha y hora>`. El historial anota una entrada
+   «Importado» por valor.
+
+Reglas de la reconstrucción:
+- Orden por fecha y, a igual fecha, el del libro. Todo en euros (tipo BCE 1).
+- Compra: precio = (pagado − comisión) / acciones. Venta: precio = (cobrado + comisión) / acciones,
+  FIFO. Comisión: la fijada en la fila o, si no, la de la orden; 0 en planes de ahorro y cuando el
+  importe no llega a la comisión (con aviso). Comisión de venta prevista: la de la orden, salvo en
+  lotes sin comisión.
+- Una venta que excede lo abierto en una millonésima vende lo que queda (aviso); si excede más, error.
+- Dividendo: por el neto, con el bruto pendiente (aviso). Devolución de prima: como en la posición.
+- OPV: los pagos menos los reembolsos de un ISIN son el coste del lote adjudicado, sin comisión.
+- Correcciones del bróker: no se importan; las de cada ISIN deben sumar cero acciones y cero euros.
+- Comprobaciones: el importe, las acciones, la fecha y el ISIN que copia Claude deben aparecer en la
+  fila (aviso si no); signos coherentes con el tipo, ISIN válido, fecha no futura (error); filas de
+  las hojas de movimientos sin interpretar (aviso).
+
 ## Datos
 
 El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
@@ -211,7 +258,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 | --- | --- | --- |
 | Yahoo Finance (`yahoo-finance2`) | Cotizaciones, comprobación y búsqueda de tickers, cambio de divisa a euros e histórico diario, unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
-| Anthropic (`api.anthropic.com`) | Intérprete | Ver «Intérprete» |
+| Anthropic (`api.anthropic.com`) | Intérprete e importación | Ver «Intérprete» e «Importar historial desde Excel» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
 
 Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y se comunica por IPC.
@@ -222,7 +269,8 @@ se abren en el navegador del sistema.
 
 - Electron 45, React 19, TypeScript 5, electron-vite, electron-builder (NSIS), electron-updater.
 - `src/main`: ventana, actualización, carpeta de datos (`workspace.ts`), posiciones, precios y BCE,
-  secretos (`secrets.ts`) e intérprete (`assistant.ts`).
+  secretos (`secrets.ts`), intérprete (`assistant.ts`), importación (`importer.ts`) y un lector mínimo de
+  `.xlsx` propio (`xlsx.ts`, sin dependencias: ZIP con `zlib` y XML con expresiones regulares).
 - `src/preload`: expone `window.trades`.
 - `src/shared`: tipos y cálculos comunes (FIFO, resultados) y la edición (`edition.ts`).
 - `src/renderer`: interfaz React con CSS propio. Los documentos `.md` del repo se incluyen al compilar

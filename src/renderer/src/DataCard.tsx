@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArchiveRestore, Database, FileSpreadsheet, Loader2, Save } from 'lucide-react'
+import { ArchiveRestore, Database, FileSpreadsheet, FileUp, Loader2, Save } from 'lucide-react'
 import type { BackupSummary, FileActionResult } from '../../shared/backup'
 import { Alert, Button, Card, Dialog } from './components/ui'
 
@@ -9,7 +9,7 @@ const n = (count: number, one: string, many: string): string => `${count} ${coun
 
 // Exportar a CSV, crear una copia de seguridad y restaurarla. Restaurar siempre pide confirmación
 // y guarda antes las posiciones actuales al lado, por si hay que volver atrás.
-export default function DataCard({ onRestored }: { onRestored: () => void }) {
+export default function DataCard({ onRestored, onImport }: { onRestored: () => void; onImport: () => void }) {
   const api = window.trades
   const [busy, setBusy] = useState<Busy>(null)
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null)
@@ -67,6 +67,9 @@ export default function DataCard({ onRestored }: { onRestored: () => void }) {
         </Button>
         <Button variant="ghost" size="sm" disabled={busy !== null} onClick={chooseBackup}>
           {busy === 'restore' ? <Loader2 size={14} className="spin" /> : <ArchiveRestore size={14} />} Restaurar copia…
+        </Button>
+        <Button variant="ghost" size="sm" disabled={busy !== null} onClick={onImport}>
+          <FileUp size={14} /> Importar historial desde Excel…
         </Button>
       </div>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}

@@ -43,6 +43,7 @@ import Settings from './Settings'
 import Novedades from './Novedades'
 import Dev from './Dev'
 import TaxView from './TaxView'
+import ImportView from './ImportView'
 import EvolutionChart from './EvolutionChart'
 import ThemePicker from './components/ThemePicker'
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../shared/settings'
@@ -73,7 +74,7 @@ type DialogState =
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'history' } | { kind: 'tax' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'import' } | { kind: 'history' } | { kind: 'tax' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
 
 export default function Positions({ onHome }: { onHome: () => void }) {
   const api = window.trades
@@ -253,7 +254,15 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       {prices.error && <Alert tone="warning">{prices.error}</Alert>}
 
       {!data ? null : view.kind === 'settings' ? (
-        <Settings settings={settings} onChange={changeSettings} onRestored={() => { api.listPositions().then(apply); api.getSettings().then(setSettings) }} />
+        <Settings settings={settings} onChange={changeSettings} onRestored={() => { api.listPositions().then(apply); api.getSettings().then(setSettings) }} onImport={() => setView({ kind: 'import' })} />
+      ) : view.kind === 'import' ? (
+        <ImportView
+          defaultFee={settings.defaultFee}
+          currentPositions={data.positions.length}
+          onDone={() => { api.listPositions().then(apply) }}
+          onOpenSettings={() => setView({ kind: 'settings' })}
+          onBack={() => setView({ kind: 'list' })}
+        />
       ) : view.kind === 'dev' && settings.devMode ? (
         <Dev />
       ) : view.kind === 'tax' ? (
@@ -331,6 +340,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           onToggleClosed={() => setShowClosed((v) => !v)}
           onOpen={(id) => setView({ kind: 'detail', id })}
           onBuy={() => setDialog({ kind: 'buy' })}
+          onImport={() => setView({ kind: 'import' })}
         />
       )}
 
@@ -532,7 +542,7 @@ function AssistantBar({ onProposal, onOpenSettings }: { onProposal: (p: Proposal
 // ---------- Lista ----------
 
 function PositionList({
-  positions, prices, showClosed, onToggleClosed, onOpen, onBuy
+  positions, prices, showClosed, onToggleClosed, onOpen, onBuy, onImport
 }: {
   positions: Position[]
   prices: PricesState
@@ -540,6 +550,7 @@ function PositionList({
   onToggleClosed: () => void
   onOpen: (id: string) => void
   onBuy: () => void
+  onImport: () => void
 }) {
   const rows = useMemo(
     () =>
@@ -559,8 +570,11 @@ function PositionList({
       <Card className="empty">
         <ShoppingCart size={28} className="empty-icon" />
         <h2>Aún no tienes posiciones</h2>
-        <p className="muted">Registra tu primera compra para empezar.</p>
-        <Button onClick={onBuy}><Plus size={16} /> Nueva compra</Button>
+        <p className="muted">Registra tu primera compra para empezar, o importa tu historial desde un Excel.</p>
+        <div className="actions">
+          <Button onClick={onBuy}><Plus size={16} /> Nueva compra</Button>
+          <Button variant="outline" onClick={onImport}>Importar desde Excel</Button>
+        </div>
       </Card>
     )
   }
@@ -947,7 +961,8 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   split: { text: 'Split', tone: 'info' },
   'undo-split': { text: 'Split deshecho', tone: 'warning' },
   'capital-return': { text: 'Devolución de prima', tone: 'success' },
-  'delete-capital-return': { text: 'Devolución borrada', tone: 'warning' }
+  'delete-capital-return': { text: 'Devolución borrada', tone: 'warning' },
+  import: { text: 'Importado', tone: 'info' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
