@@ -42,8 +42,13 @@ en euros) y usar la app para la declaración. En este orden:
    sus filas a Claude, que devuelve cada movimiento clasificado (compra, venta, dividendo o ignorar)
    con fecha, ISIN, acciones e importe neto. Claude no calcula: la app deduce precio y comisión,
    reconstruye el FIFO y comprueba que las acciones finales de cada ISIN cuadran con el extracto.
-   Antes de guardar, vista previa con avisos, confirmación de cada ISIN con su ticker y copia de
-   seguridad; el historial marca lo importado. Casos vistos: planes de ahorro (sin comisión),
+   **Antes de guardar nada, la app muestra la relación completa de lo interpretado** para que el
+   usuario la puntee: una fila por movimiento con la fila del fichero de la que sale, cómo se ha
+   interpretado (tipo, fecha, valor, acciones, importe, precio y comisión deducidos) y sus avisos.
+   Cada fila se puede marcar como revisada, corregir o descartar, y lo que se ignora (por ejemplo,
+   correcciones del bróker) aparece también, con el motivo. Incluye la confirmación de cada ISIN con
+   su ticker y el cuadre de acciones por valor. Solo al aceptar se guarda todo de una vez, con copia
+   de seguridad previa; el historial marca lo importado. Casos vistos: planes de ahorro (sin comisión),
    adjudicación de una OPV con reserva y reembolso (un único lote al coste efectivo) y correcciones
    del bróker que se anulan entre sí (se ignoran). Coste estimado: menos de 1 $ por importación.
 
