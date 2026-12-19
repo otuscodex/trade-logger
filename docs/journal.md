@@ -493,3 +493,31 @@ a cuenta) y las retenciones extranjeras por país (deducción por doble imposici
 dividendos. Sin cambios en los datos guardados. Probado con datos inventados: totales, pendientes y
 reparto por país calculados a mano.
 
+## 2026-12-19 · Splits y contrasplits (0.1.32)
+
+**Qué.** En cada posición se puede registrar un split o contrasplit con su fecha y proporción (a
+mano o con el intérprete: «NVIDIA hizo un split 10 por 1 el 10 de junio»), y deshacer el último.
+
+**Por qué.** Sin él, tras un split las acciones del bróker no cuadran con las de la app y el precio
+actual de Yahoo (ya ajustado) da un latente absurdo.
+
+**Decisiones.**
+- Se ajustan **todas** las compras y ventas anteriores a la fecha, no solo los lotes abiertos: así
+  todo el historial está en las mismas unidades que los precios de Yahoo (actual y gráfico, que
+  vienen ajustados) y el FIFO sigue cuadrando. Los importes no cambian (acciones × proporción,
+  precio ÷ proporción), así que coste, resultados e informe fiscal quedan igual. Lo que cambia es
+  cuántas acciones figuran en ventas pasadas: el informe muestra acciones nuevas.
+- Cada split guarda las cantidades y precios de antes, para deshacerlo exacto. Solo se deshace el
+  último, y no si hay ventas posteriores o sus lotes se han corregido.
+- Redondeo a 6 decimales acumulado por lote, para que las partes de un lote vendido entero sigan
+  sumando el lote. En un contrasplit con fracciones puede quedar una diferencia de coste de
+  centésimas de céntimo.
+- Tras un split no se registran compras ni ventas anteriores a él: estarían en acciones antiguas.
+
+**Cómo.** `applySplit`, `lastSplit` y `splitLabel` en `src/shared/positions.ts`; `addSplit` y
+`undoLastSplit` en `src/main/positions.ts` (IPC `positions:add-split` y `positions:undo-split`), que
+prueba el cambio en una copia antes de guardarlo. `positions.json` pasa a la versión 5 (`splits` en
+cada posición; conversión 4 → 5 con copia previa). Herramienta `propose_split` del intérprete. El CSV
+añade una fila por split. Probado con datos inventados: 10 por 1 con fracciones y una venta que deja
+un lote a medias, contrasplit 1 por 3 encima, deshacer ambos, informe fiscal igual, bloqueos
+(ventas el mismo día o después, orden de splits, lote corregido, cantidades a cero) y conversión.

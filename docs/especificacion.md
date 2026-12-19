@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.31
+**Versión descrita:** 0.1.32
 
 ## Qué es
 
@@ -19,7 +19,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
 | Dividendo | Cada cobro de una posición, abierta o ya vendida: fecha, bruto, retención en origen, retención española y neto. Si solo se conoce el neto, el bruto queda pendiente. |
-| Historial | Registro de cada compra, venta, dividendo, corrección, borrado y venta deshecha. |
+| Split | Cambio en el número de acciones de un valor sin cambiar lo invertido: un split 10 por 1 convierte cada acción en 10; un contrasplit 1 por 10, cada 10 en 1. Se guarda la fecha (primer día con las acciones nuevas) y la proporción. |
+| Historial | Registro de cada compra, venta, dividendo, split, corrección, borrado y operación deshecha. |
 
 ## Reglas de negocio
 
@@ -45,6 +46,18 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
   bruto) + resultado latente. El porcentaje es sobre lo invertido: el coste de todas sus compras con
   comisiones, también las ya vendidas. Sin precio actual, lo abierto no suma y se marca «sin
   latente»; una posición cerrada no necesita precio.
+- Splits: al registrar uno, todas las compras y ventas anteriores a su fecha pasan a acciones
+  nuevas (acciones × proporción, precio ÷ proporción). Los importes no cambian: coste, ingresos,
+  comisiones, resultados e informe fiscal quedan igual, salvo diferencias de redondeo por debajo del
+  céntimo en un contrasplit con fracciones. Así todo el historial queda en las mismas unidades que
+  el precio actual y el gráfico de Yahoo, que ya vienen ajustados. Las partes de cada lote vendidas
+  se redondean a 6 decimales de forma acumulada, para que las de un lote vendido entero sigan
+  sumando el lote. Reglas: no puede haber ventas en o después de la fecha del split; tiene que
+  haber alguna compra anterior; los splits se registran en orden de fecha; después no se puede
+  registrar una compra ni una venta anterior al último split, ni mover un lote al otro lado de un
+  split; un contrasplit que deje alguna cantidad por debajo de 0,000001 se rechaza. Se puede
+  deshacer el último split, que devuelve cantidades y precios exactos (se guardan los originales),
+  si no hay ventas posteriores y sus lotes no se han corregido después.
 - Fechas nunca futuras; comisiones ≥ 0.
 - Comisión por defecto (Ajustes): la comisión por orden del bróker, en euros. Se propone en cada
   compra (comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
@@ -69,7 +82,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
    precio medio, precio actual, coste, valor, resultado latente, realizado, dividendos y retorno
    total); detalle con gráfico de evolución,
-   lotes, ventas y dividendos (registrar, corregir y borrar).
+   lotes, ventas y dividendos (registrar, corregir y borrar) y splits (registrar y deshacer el
+   último).
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
    y resultado en euros; totales de ganancias, pérdidas y saldo neto; cada dividendo con bruto,
@@ -127,7 +141,7 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 
 ## Exportar y copia de seguridad
 
-- **CSV de operaciones:** una fila por compra (lote), por venta y por dividendo, en formato de Excel en
+- **CSV de operaciones:** una fila por compra (lote), por venta, por dividendo y por split, en formato de Excel en
   español (`;`, coma decimal, BOM UTF-8). Solo para consultar; no se puede importar.
 - **Copia de seguridad:** un único JSON (`trade-logger-backup`, versión 1) con las posiciones y los
   ajustes. No incluye la clave de Claude ni la caché de precios. Formato en
@@ -150,10 +164,12 @@ modo oscuro.
 - Texto libre en lenguaje natural. La app no tiene dictado: cómo llega el texto (teclado, un
   dictado propio del usuario…) es cosa de cada uno.
 - Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
-- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_edit_lot`,
+- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_split`, `propose_edit_lot`,
   `propose_delete_lot`, `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
 - `propose_dividend` lleva bruto, retenciones y neto; si el usuario solo dice lo cobrado, es el neto
   y el bruto queda vacío (el modelo no lo calcula).
+- `propose_split` lleva la fecha y la proporción como acciones antiguas (`from`) y nuevas (`to`):
+  10 por 1 es 1 → 10; contrasplit 1 por 10 es 10 → 1. El contexto incluye los splits de cada posición.
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
 - Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.

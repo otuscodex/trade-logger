@@ -5,21 +5,21 @@ import { listPositions, parsePositionsFile, replacePositions } from './positions
 import { readSettings, writeAllSettings } from './settings'
 import { getPaths } from './workspace'
 import type { BackupFile, FileActionResult, InspectResult, RestoreResult } from '../shared/backup'
-import { lotsInFifoOrder, roundQuantity, soldQuantity, type PositionsFile } from '../shared/positions'
+import { lotsInFifoOrder, roundQuantity, soldQuantity, splitLabel, type PositionsFile } from '../shared/positions'
 
 const stamp = (): string => new Date().toISOString().slice(0, 10)
 const dmy = (iso: string): string => iso.split('-').reverse().join('/')
 const num = (n: number | null): string =>
   n === null ? '' : n.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 6, useGrouping: false })
 
-// Un CSV con una fila por compra (lote) y otra por venta, para abrir en Excel en español.
+// Un CSV con una fila por compra (lote), venta, dividendo y split, para abrir en Excel en español.
 // En las compras, cuántas acciones se han vendido y cuántas quedan; en las ventas, de qué lotes salen.
 function toCsv(data: PositionsFile): string {
   const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const rows: string[][] = [[
     'Tipo', 'Fecha', 'Ticker', 'Nombre', 'ISIN', 'Bolsa', 'Divisa', 'Acciones', 'Precio', 'Comisión',
     'Comisión venta prevista', 'Tipo BCE', 'Lote', 'Vendidas', 'Quedan', 'Lotes de la venta',
-    'Bruto', 'Retención origen', 'Retención española', 'Neto'
+    'Bruto', 'Retención origen', 'Retención española', 'Neto', 'Split'
   ]]
   for (const p of data.positions) {
     for (const l of lotsInFifoOrder(p)) {
@@ -41,6 +41,10 @@ function toCsv(data: PositionsFile): string {
       rows.push(['Dividendo', dmy(d.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
         '', '', '', '', '', '', num(d.gross), d.gross === null ? '' : num(d.withholdingOrigin),
         d.gross === null ? '' : num(d.withholdingSpain), num(d.net)])
+    }
+    for (const sp of p.splits) {
+      rows.push(['Split', dmy(sp.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
+        '', '', '', '', '', '', '', '', '', '', splitLabel(sp)])
     }
   }
   return '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n'

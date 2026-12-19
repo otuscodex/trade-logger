@@ -7,7 +7,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos e historial | `schemaVersion: 4` |
+| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos, splits e historial | `schemaVersion: 5` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
 | `positions.json.vN-…` | Carpeta de datos | El fichero en un formato antiguo N, guardado tal cual antes de convertirlo al actual | `schemaVersion: N` |
@@ -22,12 +22,13 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 4
+├── schemaVersion: 5
 ├── positions: Position[]
 │   ├── lots: Lot[]          (cada compra)
 │   ├── sales: Sale[]        (cada venta)
 │   │   └── parts: SalePart[] (qué acciones salen de qué lote, por id)
-│   └── dividends: Dividend[] (cada cobro)
+│   ├── dividends: Dividend[] (cada cobro)
+│   └── splits: Split[]      (cada split o contrasplit)
 └── history: HistoryEntry[]  (apunta a su posición por id)
 ```
 
@@ -44,6 +45,7 @@ PositionsFile
 | `lots` | `Lot[]` | Lotes, abiertos y vendidos |
 | `sales` | `Sale[]` | Ventas, en orden cronológico |
 | `dividends` | `Dividend[]` | Dividendos cobrados, por fecha |
+| `splits` | `Split[]` | Splits y contrasplits, en orden de fecha |
 | `createdAt` | fecha y hora ISO | Cuándo se creó la posición |
 
 ### Lot
@@ -92,13 +94,28 @@ saca acciones de él.
 | `withholdingSpain` | número ≥ 0 | Retención española (0 si `gross` es `null`) |
 | `net` | número > 0 | Neto cobrado; con bruto, `gross − withholdingOrigin − withholdingSpain` |
 
+### Split
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `id` | texto (UUID) | Identificador |
+| `date` | `AAAA-MM-DD` | Primer día con las acciones nuevas |
+| `from` | número > 0, hasta 6 decimales | Acciones antiguas… |
+| `to` | número > 0, hasta 6 decimales | …que pasan a ser estas (10 por 1: `from` 1, `to` 10) |
+| `lots` | `SplitLotSnapshot[]` | Lotes ajustados: `id`, `quantity` y `price` de antes, `newQuantity` y `newPrice` de después |
+| `sales` | `SplitSaleSnapshot[]` | Ventas ajustadas: `id`, `quantity`, `price` y `parts` de antes |
+
+Los lotes y ventas guardados ya están en acciones nuevas; las copias de antes sirven para deshacer
+el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir con `newQuantity` y
+`newPrice` (no se han corregido después).
+
 ### HistoryEntry
 
 | Campo | Tipo | Descripción |
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend` | Tipo de operación |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split` | Tipo de operación |
 | `positionId` | texto | Posición afectada |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
@@ -120,6 +137,7 @@ saca acciones de él.
 | 2 | 0.1.25 | Fracciones de acción y ventas por número de acciones con `quantity` y `parts`. |
 | 3 | 0.1.27 | `isin` en cada posición. |
 | 4 | 0.1.29 | `dividends` en cada posición. |
+| 5 | 0.1.32 | `splits` en cada posición. |
 
 Al abrir un fichero en un formato antiguo, la app lo copia tal cual a
 `positions.json.v<N>-<fecha y hora>`, lo convierte paso a paso hasta el actual y lo guarda. Cada paso
@@ -127,6 +145,7 @@ se comprueba en la forma de su versión:
 - 1 → 2: cada lote de `lotIds` pasa a ser una parte con todas sus acciones; se quita `saleId`.
 - 2 → 3: `isin: null` en cada posición.
 - 3 → 4: `dividends: []` en cada posición.
+- 4 → 5: `splits: []` en cada posición.
 
 Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.

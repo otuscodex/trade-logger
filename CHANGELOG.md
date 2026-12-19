@@ -6,6 +6,9 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Splits.** Si un valor hace un split (por ejemplo, 10 por 1) o un contrasplit, regístralo en su
+  posición con la fecha y la proporción: las acciones y los precios se ajustan sin cambiar lo
+  invertido ni los resultados. También con el intérprete, y se puede deshacer.
 - **Todo en euros.** Las compras se anotan en euros, como te las cobra el bróker, aunque el valor
   cotice en dólares. El precio actual y el gráfico se pasan a euros solos. Tus posiciones antiguas
   en otra divisa siguen igual.

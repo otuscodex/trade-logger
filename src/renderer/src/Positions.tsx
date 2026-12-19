@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Scissors, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -15,6 +15,8 @@ import {
   normalizeIsin,
   saleResult,
   summarize,
+  splitLabel,
+  lastSplit,
   dividendsTotal,
   latentResult,
   totalReturn,
@@ -27,7 +29,8 @@ import {
   type Lot,
   type Position,
   type PositionsFile,
-  type SellInput
+  type SellInput,
+  type SplitInput
 } from '../../shared/positions'
 import type { PriceQuote, PricesState, SecurityMatch } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
@@ -50,6 +53,7 @@ const logo = IS_BETA ? logoBeta : logoNormal
 type BuyInitial = { ticker?: string; isin?: string | null; quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null; expectedSellFee?: number | null }
 type SellInitial = { quantity?: number | null; price?: number | null; date?: string | null; fee?: number | null }
 type DividendInitial = { date?: string | null; gross?: number | null; withholdingOrigin?: number | null; withholdingSpain?: number | null; net?: number | null }
+type SplitInitial = { date?: string | null; from?: number | null; to?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
@@ -57,6 +61,7 @@ type DialogState =
   | { kind: 'edit-position'; position: Position }
   | { kind: 'dividend'; position: Position; dividend?: Dividend; initial?: DividendInitial; fromAssistant?: boolean }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
+  | { kind: 'split'; position: Position; initial?: SplitInitial; fromAssistant?: boolean }
   | { kind: 'edit-lot'; position: Position; lot: Lot; initial?: LotInitial; fromAssistant?: boolean }
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
@@ -144,6 +149,11 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       case 'dividend': {
         const p = pos(proposal.positionId)
         if (p) setDialog({ kind: 'dividend', position: p, initial: proposal, fromAssistant: true })
+        break
+      }
+      case 'split': {
+        const p = pos(proposal.positionId)
+        if (p) setDialog({ kind: 'split', position: p, initial: proposal, fromAssistant: true })
         break
       }
       case 'delete-lot': {
@@ -259,6 +269,18 @@ export default function Positions({ onHome }: { onHome: () => void }) {
             })
           }
           onSell={() => setDialog({ kind: 'sell', position: selected })}
+          onAddSplit={() => setDialog({ kind: 'split', position: selected })}
+          onUndoSplit={() => {
+            const last = lastSplit(selected)
+            if (!last) return
+            setDialog({
+              kind: 'confirm',
+              title: 'Deshacer el último split',
+              text: `Se deshará el split ${splitLabel(last)} del ${formatDate(last.date)}: los lotes y ventas anteriores vuelven a sus cantidades y precios originales. Quedará anotado en el historial.`,
+              confirm: 'Deshacer split',
+              action: () => api.undoLastSplit(selected.id)
+            })
+          }}
           onEditLot={(lot) => setDialog({ kind: 'edit-lot', position: selected, lot })}
           onDeleteLot={(lot) =>
             setDialog({
@@ -303,6 +325,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
           onClose={close}
           onSubmit={(input) => submit(dialog.dividend ? api.updateDividend(dialog.dividend.id, input) : api.addDividend(input))}
         />
+      )}
+      {dialog?.kind === 'split' && (
+        <SplitDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.addSplit(i))} />
       )}
       {dialog?.kind === 'edit-position' && (
         <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
@@ -582,7 +607,7 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onAddSplit, onUndoSplit, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
   quote: PriceQuote | null
@@ -593,6 +618,8 @@ function PositionDetail({
   onEditDividend: (d: Dividend) => void
   onDeleteDividend: (d: Dividend) => void
   onSell: () => void
+  onAddSplit: () => void
+  onUndoSplit: () => void
   onEditLot: (lot: Lot) => void
   onDeleteLot: (lot: Lot) => void
   onUndoSale: () => void
@@ -619,6 +646,7 @@ function PositionDetail({
         </div>
         <div className="header-actions">
           <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre e ISIN"><Pencil size={16} /> Editar valor</Button>
+          <Button variant="ghost" onClick={onAddSplit} disabled={p.lots.length === 0} title="Split o contrasplit"><Scissors size={16} /> Split</Button>
           <Button variant="outline" onClick={onAddDividend}><Coins size={16} /> Dividendo</Button>
           <Button variant="outline" onClick={onSell} disabled={s.openLots === 0}>
             <TrendingDown size={16} /> Vender
@@ -755,6 +783,7 @@ function PositionDetail({
         </Card>
       )}
       {p.dividends.length > 0 && <DividendsCard position={p} onEdit={onEditDividend} onDelete={onDeleteDividend} />}
+      {p.splits.length > 0 && <SplitsCard position={p} onUndo={onUndoSplit} />}
     </div>
   )
 }
@@ -795,6 +824,34 @@ function DividendsCard({ position: p, onEdit, onDelete }: { position: Position; 
   )
 }
 
+function SplitsCard({ position: p, onUndo }: { position: Position; onUndo: () => void }) {
+  const rows = [...p.splits].sort((a, b) => b.date.localeCompare(a.date))
+  return (
+    <Card className="table-card">
+      <div className="table-toolbar">
+        <h2>Splits</h2>
+        <span className="muted small">Las compras y ventas anteriores se muestran en acciones nuevas, con los mismos importes.</span>
+        <Button variant="ghost" size="sm" onClick={onUndo}><Undo2 size={16} /> Deshacer el último</Button>
+      </div>
+      <table className="table">
+        <thead>
+          <tr><th>Fecha</th><th>Proporción</th><th className="num">Lotes ajustados</th><th className="num">Ventas ajustadas</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.id}>
+              <td>{formatDate(s.date)}</td>
+              <td>{splitLabel(s)}</td>
+              <td className="num">{s.lots.length}</td>
+              <td className="num">{s.sales.length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  )
+}
+
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <Card className="stat">
@@ -816,7 +873,9 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   'edit-position': { text: 'Corrección del valor', tone: 'warning' },
   dividend: { text: 'Dividendo', tone: 'success' },
   'edit-dividend': { text: 'Corrección de dividendo', tone: 'warning' },
-  'delete-dividend': { text: 'Dividendo borrado', tone: 'warning' }
+  'delete-dividend': { text: 'Dividendo borrado', tone: 'warning' },
+  split: { text: 'Split', tone: 'info' },
+  'undo-split': { text: 'Split deshecho', tone: 'warning' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
@@ -1143,7 +1202,7 @@ function BuyDialog({
   )
 }
 
-// Corrige los datos del valor: el ticker del que sale el precio, la bolsa, el nombre y el ISIN.
+// Registra un dividendo cobrado, o corrige uno ya registrado.
 function DividendDialog({
   position: p, dividend, initial, fromAssistant, error, onClose, onSubmit
 }: {
@@ -1221,6 +1280,70 @@ function DividendDialog({
             />
           </Field>
         </div>
+      </Dialog>
+    </form>
+  )
+}
+
+// Registra un split o contrasplit: las acciones antiguas pasan a ser las nuevas desde la fecha indicada.
+function SplitDialog({
+  position: p, initial, fromAssistant, error, onClose, onSubmit
+}: {
+  position: Position
+  initial?: SplitInitial
+  fromAssistant?: boolean
+  error: string | null
+  onClose: () => void
+  onSubmit: (input: SplitInput) => Promise<void>
+}) {
+  const [date, setDate] = useState(initial?.date ?? today())
+  const from = useNumberField(n2i(initial?.from, '1'))
+  const to = useNumberField(n2i(initial?.to))
+  const [local, setLocal] = useState<string | null>(null)
+  const valid = from.value > 0 && to.value > 0 && from.value !== to.value
+  const before = p.lots.filter((l) => l.date < date)
+  const sharesBefore = roundQuantity(before.reduce((t, l) => t + l.quantity, 0) - p.sales.filter((s) => s.date < date).reduce((t, s) => t + s.quantity, 0))
+  const sharesAfter = valid ? roundQuantity((sharesBefore * to.value) / from.value) : null
+
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!valid) return setLocal('Escribe cuántas acciones antiguas pasan a ser cuántas nuevas (por ejemplo, 1 y 10).')
+    if (before.length === 0) return setLocal('No hay compras anteriores a esa fecha.')
+    setLocal(null)
+    await onSubmit({ positionId: p.id, date, from: from.value, to: to.value })
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Dialog
+        title={`Split de ${p.ticker}`}
+        description="Las compras y ventas anteriores a la fecha pasan a acciones nuevas: cambian las cantidades y los precios, pero no los importes, el coste ni los resultados."
+        onClose={onClose}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="submit">Registrar split</Button>
+          </>
+        }
+      >
+        <AssistantNote show={fromAssistant} />
+        {(local ?? error) && <Alert>{local ?? error}</Alert>}
+        <div className="form-grid">
+          <Field label="Fecha" hint="Primer día con las acciones nuevas">
+            <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="Acciones antiguas" hint="Las que tenías…">
+            <input className="input" inputMode="decimal" value={from.raw} onChange={(e) => from.setRaw(e.target.value)} />
+          </Field>
+          <Field label="Acciones nuevas" hint="…pasan a ser estas. Un 10 por 1 es 1 → 10; un contrasplit 1 por 10 es 10 → 1">
+            <input className="input" inputMode="decimal" value={to.raw} onChange={(e) => to.setRaw(e.target.value)} autoFocus />
+          </Field>
+        </div>
+        {sharesAfter !== null && before.length > 0 && (
+          <p className="muted small">
+            {splitLabel({ from: from.value, to: to.value })[0].toUpperCase() + splitLabel({ from: from.value, to: to.value }).slice(1)}: las {formatQuantity(sharesBefore)} acciones abiertas antes del {formatDate(date)} pasan a ser unas {formatQuantity(sharesAfter)}.
+          </p>
+        )}
       </Dialog>
     </form>
   )
