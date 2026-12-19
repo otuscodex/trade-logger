@@ -473,3 +473,23 @@ vista de patrimonio de toda la cartera.
 movió ahí desde la interfaz). Sin cambios en los datos guardados. Probado con datos inventados:
 realizado, latente, dividendos, porcentaje y posición cerrada sin precio, calculados a mano.
 
+## 2026-12-19 · Dividendos en el informe fiscal (0.1.31)
+
+**Qué.** El informe fiscal de cada año añade los dividendos (rendimientos del capital mobiliario)
+junto a las ventas (ganancias y pérdidas patrimoniales): cada cobro con país, bruto, retenciones y
+neto, los totales y, por país, el bruto y la retención en origen. También en el CSV y el PDF.
+
+**Por qué.** Para la declaración hacen falta los ingresos íntegros, las retenciones españolas (pagos
+a cuenta) y las retenciones extranjeras por país (deducción por doble imposición internacional).
+
+**Decisiones.**
+- El país sale de las dos letras del ISIN. En ADR y similares (por ejemplo, un valor brasileño con
+  ISIN de EE. UU.) puede no ser el que retuvo; el informe lo avisa.
+- Un dividendo sin bruto, o de una posición antigua en otra divisa (los dividendos no tienen tipo
+  BCE), se muestra con aviso y no suma.
+- La app no calcula el impuesto ni el límite de la deducción: depende del resto de ingresos.
+
+**Cómo.** `taxReport` añade `dividends` y `dividendTotals`; `taxYears` cuenta también los años con
+dividendos. Sin cambios en los datos guardados. Probado con datos inventados: totales, pendientes y
+reparto por país calculados a mano.
+

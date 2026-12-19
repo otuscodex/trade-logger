@@ -9,6 +9,9 @@ Ya disponible en Trade Logger Beta.
 - **Todo en euros.** Las compras se anotan en euros, como te las cobra el bróker, aunque el valor
   cotice en dólares. El precio actual y el gráfico se pasan a euros solos. Tus posiciones antiguas
   en otra divisa siguen igual.
+- **Dividendos en el informe fiscal.** El informe de cada año incluye los dividendos cobrados, con
+  el bruto, las retenciones y el neto, y los totales por país para la deducción por doble
+  imposición. También en el CSV y el PDF.
 - **Retorno total.** Cada posición muestra lo que te ha dado en total: lo ganado al vender, los
   dividendos y lo que va ganando lo que te queda, con el porcentaje sobre lo invertido. También en
   las posiciones ya cerradas.

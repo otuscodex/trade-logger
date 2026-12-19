@@ -1,4 +1,5 @@
-// Informe fiscal anual: ganancias y pérdidas patrimoniales por transmisión de acciones (IRPF).
+// Informe fiscal anual (IRPF): ganancias y pérdidas patrimoniales por transmisión de acciones y
+// dividendos cobrados (rendimientos del capital mobiliario). La app da los datos; no calcula impuestos.
 // Lo calculan igual la interfaz y el proceso principal (exportación), a partir de positions.json.
 //
 // Criterio:
@@ -12,8 +13,25 @@
 // - Regla de los dos meses (art. 33.5.f LIRPF): si hay pérdida y se compraron acciones del mismo
 //   valor en los dos meses anteriores o posteriores a la venta (sin contar los lotes de la venta), se
 //   avisa de que la pérdida podría no ser computable todavía. Solo avisa; no ajusta importes.
+// - Dividendos: cada cobro del año con bruto, retención en origen, retención española y neto, y los
+//   totales por país del ISIN (para la deducción por doble imposición). Un dividendo sin bruto se
+//   muestra, pero no suma en los totales.
 
-import { type Position, type Sale } from './positions'
+import { type Dividend, type Position, type Sale } from './positions'
+
+// Nombres de los países más habituales en los ISIN; el resto se muestra con su código.
+const COUNTRIES: Record<string, string> = {
+  US: 'Estados Unidos', DE: 'Alemania', IE: 'Irlanda', FR: 'Francia', NL: 'Países Bajos', GB: 'Reino Unido',
+  ES: 'España', LU: 'Luxemburgo', CA: 'Canadá', CH: 'Suiza', IT: 'Italia', BE: 'Bélgica', DK: 'Dinamarca',
+  SE: 'Suecia', NO: 'Noruega', FI: 'Finlandia', PT: 'Portugal', AT: 'Austria', JP: 'Japón', AU: 'Australia',
+  BR: 'Brasil', KY: 'Islas Caimán', JE: 'Jersey', BM: 'Bermudas', CN: 'China', HK: 'Hong Kong', KR: 'Corea del Sur',
+  TW: 'Taiwán', IN: 'India', MX: 'México', IL: 'Israel', SG: 'Singapur', ZA: 'Sudáfrica'
+}
+
+export function countryName(code: string | null): string {
+  if (!code) return 'Sin ISIN'
+  return COUNTRIES[code] ? `${COUNTRIES[code]} (${code})` : code
+}
 
 export interface TaxLotLine {
   date: string
@@ -42,9 +60,40 @@ export interface TaxSaleLine {
   warnings: string[]
 }
 
+export interface TaxDividendLine {
+  dividendId: string
+  date: string
+  ticker: string
+  name: string
+  isin: string | null
+  country: string | null // las dos letras del ISIN
+  gross: number | null
+  withholdingOrigin: number
+  withholdingSpain: number
+  net: number
+  warnings: string[]
+}
+
+export interface TaxCountryTotal {
+  country: string | null
+  gross: number
+  withholdingOrigin: number
+}
+
+export interface TaxDividendTotals {
+  gross: number
+  withholdingOrigin: number
+  withholdingSpain: number
+  net: number
+  byCountry: TaxCountryTotal[]
+  pending: number // dividendos sin bruto o en otra divisa, que no suman
+}
+
 export interface TaxReport {
   year: number
   sales: TaxSaleLine[]
+  dividends: TaxDividendLine[]
+  dividendTotals: TaxDividendTotals
   totals: {
     transmissionEur: number
     acquisitionEur: number
@@ -120,9 +169,46 @@ function saleLine(position: Position, sale: Sale): TaxSaleLine {
   }
 }
 
+function dividendLine(position: Position, d: Dividend): TaxDividendLine {
+  const warnings: string[] = []
+  if (d.gross === null) warnings.push('Falta el bruto: no suma en los totales.')
+  if (position.currency !== 'EUR') warnings.push(`Importes en ${position.currency}, sin convertir a euros: no suman en los totales.`)
+  return {
+    dividendId: d.id,
+    date: d.date,
+    ticker: position.ticker,
+    name: position.name,
+    isin: position.isin,
+    country: position.isin ? position.isin.slice(0, 2) : null,
+    gross: d.gross,
+    withholdingOrigin: d.withholdingOrigin,
+    withholdingSpain: d.withholdingSpain,
+    net: d.net,
+    warnings
+  }
+}
+
+function dividendTotals(lines: TaxDividendLine[]): TaxDividendTotals {
+  const complete = lines.filter((l) => l.warnings.length === 0)
+  const sum = (xs: TaxDividendLine[], f: (l: TaxDividendLine) => number): number => round2(xs.reduce((t, l) => t + f(l), 0))
+  const countries = [...new Set(complete.map((l) => l.country))].sort((a, b) => (a ?? '~').localeCompare(b ?? '~'))
+  return {
+    gross: sum(complete, (l) => l.gross as number),
+    withholdingOrigin: sum(complete, (l) => l.withholdingOrigin),
+    withholdingSpain: sum(complete, (l) => l.withholdingSpain),
+    net: sum(complete, (l) => l.net),
+    byCountry: countries.map((c) => {
+      const xs = complete.filter((l) => l.country === c)
+      return { country: c, gross: sum(xs, (l) => l.gross as number), withholdingOrigin: sum(xs, (l) => l.withholdingOrigin) }
+    }),
+    pending: lines.length - complete.length
+  }
+}
+
 export function taxYears(positions: Position[]): number[] {
   const years = new Set<number>()
   for (const p of positions) for (const s of p.sales) years.add(Number(s.date.slice(0, 4)))
+  for (const p of positions) for (const d of p.dividends) years.add(Number(d.date.slice(0, 4)))
   return [...years].sort((a, b) => b - a)
 }
 
@@ -132,9 +218,14 @@ export function taxReport(positions: Position[], year: number): TaxReport {
     .sort((a, b) => a.date.localeCompare(b.date) || a.ticker.localeCompare(b.ticker))
   const complete = sales.filter((s) => s.resultEur !== null)
   const sum = (f: (s: TaxSaleLine) => number): number => round2(complete.reduce((t, s) => t + f(s), 0))
+  const dividends = positions
+    .flatMap((p) => p.dividends.filter((d) => d.date.startsWith(`${year}-`)).map((d) => dividendLine(p, d)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.ticker.localeCompare(b.ticker))
   return {
     year,
     sales,
+    dividends,
+    dividendTotals: dividendTotals(dividends),
     totals: {
       transmissionEur: sum((s) => s.transmissionEur as number),
       acquisitionEur: sum((s) => s.acquisitionEur as number),

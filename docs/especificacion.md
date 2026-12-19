@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.30
+**Versión descrita:** 0.1.31
 
 ## Qué es
 
@@ -72,7 +72,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
    lotes, ventas y dividendos (registrar, corregir y borrar).
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
-   y resultado en euros; totales de ganancias, pérdidas y saldo neto; avisos; exportación a CSV y PDF.
+   y resultado en euros; totales de ganancias, pérdidas y saldo neto; cada dividendo con bruto,
+   retenciones y neto, y sus totales por país; avisos; exportación a CSV y PDF.
 5. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
 6. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
@@ -114,6 +115,12 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 - Aviso por la regla de los dos meses (art. 33.5.f LIRPF): pérdida con compras del mismo valor en
   los dos meses anteriores o posteriores a la venta, sin contar los lotes de los que sale la venta. Solo avisa.
 - Una venta sin tipo BCE (suyo o de algún lote) se muestra pero no suma en los totales.
+- Dividendos (rendimientos del capital mobiliario): cada cobro del año con país (las dos letras del
+  ISIN), bruto, retención en origen, retención española y neto; totales y, por país, bruto y
+  retención en origen, para la deducción por doble imposición. Un dividendo sin bruto, o de una
+  posición antigua en otra divisa, se muestra pero no suma. La app no calcula el impuesto ni el
+  límite de la deducción.
+- El año aparece en el selector si tiene ventas o dividendos.
 - Exportación desde el proceso principal, que recalcula a partir de `positions.json`: CSV para Excel
   en español (`;`, coma decimal, BOM UTF-8) y PDF A4 apaisado (`printToPDF` de una ventana oculta
   sin JavaScript). Se guarda donde elija el usuario.

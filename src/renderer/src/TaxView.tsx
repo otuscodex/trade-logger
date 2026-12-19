@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { FileSpreadsheet, FileText, Loader2, Receipt, TriangleAlert } from 'lucide-react'
 import type { Position } from '../../shared/positions'
-import { taxReport, taxYears } from '../../shared/tax'
+import { countryName, taxReport, taxYears } from '../../shared/tax'
 import { Alert, Button, Card } from './components/ui'
 import { formatDate, formatQuantity } from './format'
 
@@ -25,8 +25,8 @@ export default function TaxView({ positions }: { positions: Position[] }) {
     return (
       <Card className="empty">
         <Receipt size={28} className="empty-icon" />
-        <h2>Aún no hay ventas</h2>
-        <p className="muted">El informe fiscal se genera a partir de las ventas registradas.</p>
+        <h2>Aún no hay ventas ni dividendos</h2>
+        <p className="muted">El informe fiscal se genera a partir de las ventas y los dividendos registrados.</p>
       </Card>
     )
   }
@@ -68,6 +68,7 @@ export default function TaxView({ positions }: { positions: Position[] }) {
             </tr>
           </thead>
           <tbody>
+            {report.sales.length === 0 && <tr><td colSpan={7} className="muted">No hay ventas en este año.</td></tr>}
             {report.sales.map((s) => (
               <Fragment key={s.saleId}>
                 <tr>
@@ -108,6 +109,72 @@ export default function TaxView({ positions }: { positions: Position[] }) {
           y suman al de adquisición. Es una ayuda para preparar la declaración: revísalo antes de usarlo.
         </p>
       </Card>
+
+      <DividendsSection report={report} />
     </div>
+  )
+}
+
+// Dividendos del año (rendimientos del capital mobiliario): bruto, retenciones y neto, con los
+// totales por país para la deducción por doble imposición internacional.
+function DividendsSection({ report }: { report: ReturnType<typeof taxReport> }) {
+  const t = report.dividendTotals
+  return (
+    <Card className="table-card">
+      <div className="table-toolbar">
+        <h2>Dividendos</h2>
+        <span className="muted small">Rendimientos del capital mobiliario cobrados en {report.year}.</span>
+      </div>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Cobro</th><th>Valor</th><th>País</th>
+            <th className="num">Bruto</th><th className="num">Retención en origen</th><th className="num">Retención española</th><th className="num">Neto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {report.dividends.length === 0 && <tr><td colSpan={7} className="muted">No hay dividendos en este año.</td></tr>}
+          {report.dividends.map((d) => (
+            <Fragment key={d.dividendId}>
+              <tr>
+                <td className="nowrap">{formatDate(d.date)}</td>
+                <td><span className="ticker">{d.ticker}</span><div className="muted small">{[d.name, d.isin].filter(Boolean).join(' · ')}</div></td>
+                <td className="small">{countryName(d.country)}</td>
+                <td className="num">{d.gross === null ? '—' : eur(d.gross)}</td>
+                <td className="num">{d.gross === null ? '—' : eur(d.withholdingOrigin)}</td>
+                <td className="num">{d.gross === null ? '—' : eur(d.withholdingSpain)}</td>
+                <td className="num">{eur(d.net)}</td>
+              </tr>
+              {d.warnings.length > 0 && (
+                <tr className="row-warning"><td colSpan={7}><TriangleAlert size={14} /> {d.warnings.join(' ')}</td></tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      <div className="tax-totals">
+        <div><span className="muted">Bruto</span><b>{eur(t.gross)}</b></div>
+        <div><span className="muted">Retención en origen</span><b>{eur(t.withholdingOrigin)}</b></div>
+        <div><span className="muted">Retención española</span><b>{eur(t.withholdingSpain)}</b></div>
+        <div className="tax-net"><span>Neto</span><b>{eur(t.net)}</b></div>
+      </div>
+      {t.byCountry.length > 0 && (
+        <table className="table table-compact">
+          <thead><tr><th>Por país</th><th className="num">Bruto</th><th className="num">Retención en origen</th></tr></thead>
+          <tbody>
+            {t.byCountry.map((c) => (
+              <tr key={c.country ?? '-'}><td>{countryName(c.country)}</td><td className="num">{eur(c.gross)}</td><td className="num">{eur(c.withholdingOrigin)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {t.pending > 0 && (
+        <div className="table-note"><Alert tone="warning">{t.pending} dividendo(s) sin bruto o en otra divisa no se suman en los totales. Completa el bruto en el detalle de la posición.</Alert></div>
+      )}
+      <p className="muted small table-note">
+        El país es el del ISIN; en ADR y certificados similares puede no ser el que aplicó la retención. La app no calcula el
+        impuesto ni el límite de la deducción por doble imposición: solo reúne los datos para la declaración.
+      </p>
+    </Card>
   )
 }

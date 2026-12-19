@@ -436,3 +436,6 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 /* Campo con un botón al lado (por ejemplo, «Todas» en la cantidad que se vende) */
 .input-with-button { display: flex; gap: 8px; align-items: center; }
 .input-with-button .input { flex: 1; min-width: 0; }
+
+.table-compact { margin-top: 8px; }
+.table-compact th, .table-compact td { padding-top: 6px; padding-bottom: 6px; }
