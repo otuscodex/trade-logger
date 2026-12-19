@@ -103,8 +103,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
 2. **Valores:** lista de valores en seguimiento (nombre, ticker, ISIN o «ISIN pendiente», tipo,
    bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
-   «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (ISIN, búsqueda de sus
-   tickers en Yahoo para elegir bolsa, comprobación del ticker, nombre y tipo). Detalle de cada valor
+   «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (búsqueda por ISIN o
+   por nombre, ver «Buscar valores por nombre»; comprobación del ticker, nombre y tipo). Detalle de cada valor
    con sus datos básicos (precio en euros, variación del día, rango de 52 semanas, bolsa y divisa y,
    en acciones, sector y capitalización o, en ETF y ETC, categoría), su posición y una gráfica con
    periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a
@@ -216,6 +216,22 @@ modo oscuro.
 - `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
   («vende dos lotes», «vende todo»), el modelo suma lo que queda en esos lotes.
 
+## Buscar valores por nombre
+
+- Al añadir un valor se busca por ISIN (precisión total: Yahoo da sus tickers y se elige la bolsa) o
+  por nombre.
+- Por nombre: Yahoo da hasta 10 candidatos (acciones y ETF; sin fondos). Claude (`claude-opus-5-5`,
+  esfuerzo `low`, salida JSON con esquema estricto, respaldo `fallbacks: "default"`) propone el ISIN
+  de cada uno, o null si no lo sabe con seguridad. La app agrupa los candidatos por ISIN y comprueba
+  cada uno buscándolo en Yahoo: solo es «ISIN comprobado» si la búsqueda devuelve alguno de sus
+  tickers o un valor con el mismo nombre. Lo demás se agrupa por nombre como «ISIN por escribir».
+- Cada opción muestra sus bolsas, primero la recomendada para el precio en euros (Xetra, Tradegate,
+  Frankfurt, Madrid, otras europeas, el resto). Al pulsar una se rellenan ISIN, ticker, nombre, bolsa
+  y tipo, y se comprueba el ticker. Sin clave de Claude, o si falla, se muestran los candidatos y el
+  ISIN se escribe a mano.
+- Envía a Anthropic el texto buscado y los candidatos de Yahoo (ticker, nombre, bolsa y tipo). Ningún
+  dato del usuario.
+
 ## Importar historial desde Excel
 
 Desde Ajustes («Tus datos») o desde la lista vacía. Pensado para reconstruir de una vez el historial
@@ -279,7 +295,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 | --- | --- | --- |
 | Yahoo Finance (`yahoo-finance2`) | Cotizaciones (con variación del día), comprobación y búsqueda de tickers, cambio de divisa a euros, histórico diario o semanal y datos básicos (`quote` y `quoteSummary` con `assetProfile` o `fundProfile`), unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
-| Anthropic (`api.anthropic.com`) | Intérprete e importación | Ver «Intérprete» e «Importar historial desde Excel» |
+| Anthropic (`api.anthropic.com`) | Intérprete, importación y búsqueda de valores por nombre | Ver «Intérprete», «Importar historial desde Excel» y «Buscar valores por nombre» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
 
 Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y se comunica por IPC.

@@ -3,7 +3,7 @@ import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
 import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput, SplitInput, CapitalReturnInput, SecurityInput, SecurityPatch } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
-import type { DetailsResult, LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
+import type { DetailsResult, LookupResult, NameSearchResult, PricesState, RateResult, SearchResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
@@ -49,6 +49,7 @@ const api = {
   searchSecurities: (query: string): Promise<SearchResult> => ipcRenderer.invoke('prices:search', query),
   getHistory: (symbol: string, from: string, currency: string, interval: '1d' | '1wk' = '1d'): Promise<HistoryResult> =>
     ipcRenderer.invoke('prices:history', symbol, from, currency, interval),
+  searchByName: (query: string): Promise<NameSearchResult> => ipcRenderer.invoke('securities:search-name', query),
   getDetails: (symbol: string): Promise<DetailsResult> => ipcRenderer.invoke('prices:details', symbol),
   addSecurity: (input: SecurityInput): Promise<PositionsResult> => ipcRenderer.invoke('securities:add', input),
   updateSecurity: (securityId: string, patch: SecurityPatch): Promise<PositionsResult> =>

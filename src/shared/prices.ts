@@ -52,3 +52,22 @@ export interface SecurityDetails {
 }
 
 export type DetailsResult = { ok: true; details: SecurityDetails } | { ok: false; error: string }
+
+// Búsqueda de un valor por nombre: candidatos de Yahoo agrupados por ISIN. El ISIN lo propone Claude
+// y la app lo da por bueno (verified) solo si al buscarlo en Yahoo vuelve al mismo valor.
+export interface SecurityListing {
+  symbol: string
+  exchange: string
+}
+
+export interface SecurityOption {
+  isin: string | null // null: sin ISIN (o sin comprobar), hay que escribirlo
+  verified: boolean
+  name: string
+  quoteType: string
+  listings: SecurityListing[] // la recomendada primero (bolsas en euros antes)
+}
+
+export type NameSearchResult =
+  | { ok: true; options: SecurityOption[]; note: string | null }
+  | { ok: false; error: string }

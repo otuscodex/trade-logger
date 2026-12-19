@@ -11,6 +11,7 @@ import { registerDevIpc } from './dev'
 import { registerTaxIpc } from './tax'
 import { registerBackupIpc } from './backup'
 import { registerImportIpc } from './importer'
+import { registerSecuritySearchIpc } from './securitySearch'
 import { APP_NAME, IS_BETA } from '../shared/edition'
 
 // La Beta usa su propio %APPDATA%\Trade Logger Beta, separado de la app normal.
@@ -144,6 +145,7 @@ registerDevIpc()
 registerTaxIpc(() => mainWindow)
 registerBackupIpc(() => mainWindow)
 registerImportIpc(() => mainWindow)
+registerSecuritySearchIpc()
 ipcMain.handle('update:get-status', () => lastStatus)
 ipcMain.handle('update:check', async () => {
   if (!app.isPackaged) return

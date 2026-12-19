@@ -17,7 +17,7 @@ import {
   type SecurityKind,
   type SecurityPatch
 } from '../../shared/positions'
-import type { DetailsResult, PriceQuote, PricesState, SecurityMatch } from '../../shared/prices'
+import type { DetailsResult, PriceQuote, PricesState, SecurityListing, SecurityMatch, SecurityOption } from '../../shared/prices'
 import type { HistoryResult } from '../../shared/history'
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { H, PAD, niceTicks, t, useWidth } from './EvolutionChart'
@@ -449,13 +449,50 @@ function Found({ quote }: { quote: PriceQuote }) {
   )
 }
 
+// Opciones de una búsqueda por nombre: cada valor con su ISIN (comprobado o no) y sus bolsas.
+function NameOptions({ options, note, onPick }: { options: SecurityOption[]; note: string | null; onPick: (o: SecurityOption, l: SecurityListing) => void }) {
+  return (
+    <div className="matches span-2">
+      <div className="muted small">
+        {options.length === 1 ? 'He encontrado este valor. Pulsa la bolsa de la que tomar el precio:' : 'Elige el valor y la bolsa de la que tomar el precio:'}
+      </div>
+      {note && <div className="muted small">{note}</div>}
+      <ul className="options">
+        {options.map((o, i) => (
+          <li key={`${o.isin ?? 'x'}-${i}`}>
+            <div>
+              <strong>{o.name || o.listings[0]?.symbol}</strong>{' '}
+              <span className="muted small">
+                {o.isin ? <>{o.isin} {o.verified ? <Badge tone="success">ISIN comprobado</Badge> : <Badge tone="warning">sin comprobar</Badge>}</> : <Badge tone="warning">ISIN por escribir</Badge>}
+                {' '}{kindFromQuoteType(o.quoteType) ? SECURITY_KIND_LABEL[kindFromQuoteType(o.quoteType)!] : ''}
+              </span>
+            </div>
+            <div className="chips">
+              {o.listings.map((l, j) => (
+                <button key={l.symbol} type="button" className={`chip ${j === 0 ? 'active' : ''}`} onClick={() => onPick(o, l)} title={j === 0 ? 'Recomendada: cotiza en euros' : undefined}>
+                  {l.symbol} · {l.exchange || '—'}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function AddSecurityDialog({
-  error, onClose, onSubmit
+  error, initialQuery, onClose, onSubmit
 }: {
   error: string | null
+  initialQuery?: string // al venir del intérprete: se busca al abrir
   onClose: () => void
   onSubmit: (input: SecurityInput) => Promise<void>
 }) {
+  const [query, setQuery] = useState(initialQuery ?? '')
+  const [options, setOptions] = useState<SecurityOption[] | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
   const [isin, setIsin] = useState('')
   const [name, setName] = useState('')
   const [exchange, setExchange] = useState('')
@@ -468,13 +505,43 @@ export function AddSecurityDialog({
     setName(q.name)
     setExchange(q.exchange)
     const k = kindFromQuoteType(q.quoteType)
-    if (k && !kind) setKind(k)
+    if (k) setKind((prev) => prev || k)
   }
 
-  const search = (): void => {
-    if (!isValidIsin(isin)) return setLocal(ISIN_ERROR)
+  // Un ISIN busca sus tickers; cualquier otra cosa, valores por nombre (con el ISIN que propone Claude).
+  const search = async (text = query): Promise<void> => {
+    const q = text.trim()
+    if (!q) return setLocal('Escribe el ISIN o el nombre del valor.')
     setLocal(null)
-    picker.search(normalizeIsin(isin))
+    setOptions(null)
+    picker.setMatches(null)
+    if (isValidIsin(q)) {
+      setIsin(normalizeIsin(q))
+      return picker.search(normalizeIsin(q))
+    }
+    setSearching(true)
+    const r = await window.trades.searchByName(q)
+    setSearching(false)
+    if (r.ok) {
+      setOptions(r.options)
+      setNote(r.note)
+    } else {
+      setLocal(r.error)
+    }
+  }
+
+  useEffect(() => {
+    if (initialQuery?.trim()) search(initialQuery)
+  }, [])
+
+  const pickListing = async (o: SecurityOption, l: SecurityListing): Promise<void> => {
+    setOptions(null)
+    setIsin(o.isin ?? '')
+    if (!o.isin) setLocal('Escribe el ISIN de este valor: no he podido comprobarlo.')
+    const k = kindFromQuoteType(o.quoteType)
+    if (k) setKind(k)
+    picker.setTicker(l.symbol)
+    applyQuote(await picker.check(l.symbol))
   }
 
   const pick = async (m: SecurityMatch): Promise<void> => {
@@ -485,13 +552,14 @@ export function AddSecurityDialog({
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!isValidIsin(isin)) return setLocal(ISIN_ERROR)
-    if (!picker.ticker.trim()) return setLocal('Elige de qué bolsa sale el precio: busca el ISIN o escribe el ticker.')
+    if (!isValidIsin(isin)) return setLocal(isin.trim() ? ISIN_ERROR : 'Falta el ISIN del valor.')
+    if (!picker.ticker.trim()) return setLocal('Elige de qué bolsa sale el precio: busca el valor o escribe el ticker.')
     if (!kind) return setLocal('Elige el tipo de valor.')
     setLocal(null)
     await onSubmit({ isin: normalizeIsin(isin), ticker: picker.ticker, exchange, name, kind })
   }
 
+  const busy = searching || picker.busy
   const message = local ?? picker.error ?? error
   return (
     <form onSubmit={submit}>
@@ -508,21 +576,30 @@ export function AddSecurityDialog({
       >
         {message && <Alert>{message}</Alert>}
         <div className="form-grid">
+          <div className="span-2">
+            <Field label="Buscar" hint="Por ISIN, si lo tienes (precisión total), o por nombre: te muestro los que más se parecen.">
+              <div className="input-with-action">
+                <input
+                  className="input"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
+                  autoFocus
+                  placeholder="Tesla o US88160R1014"
+                  maxLength={40}
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={() => search()} disabled={busy || !query.trim()}>
+                  {busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Buscar
+                </Button>
+              </div>
+            </Field>
+          </div>
+          {searching && <div className="muted small span-2"><Loader2 size={14} className="spin" /> Buscando y comprobando el ISIN…</div>}
+          {options && <NameOptions options={options} note={note} onPick={pickListing} />}
+          {picker.matches && <Matches matches={picker.matches} onPick={pick} />}
+          {picker.found && <Found quote={picker.found} />}
           <Field label="ISIN" hint="El código de 12 caracteres que identifica el valor en el bróker.">
-            <div className="input-with-action">
-              <input
-                className="input"
-                value={isin}
-                onChange={(e) => setIsin(e.target.value.toUpperCase())}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
-                autoFocus
-                placeholder="US88160R1014"
-                maxLength={14}
-              />
-              <Button type="button" variant="secondary" size="sm" onClick={search} disabled={picker.busy || !isin.trim()}>
-                {picker.busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Buscar
-              </Button>
-            </div>
+            <input className="input" value={isin} onChange={(e) => setIsin(e.target.value.toUpperCase())} maxLength={14} placeholder="US88160R1014" />
           </Field>
           <Field label="Ticker de Yahoo Finance" hint="De aquí sale el precio. Fuera de EE. UU. lleva sufijo: TL0.DE, SAN.MC…">
             <div className="input-with-action">
@@ -533,13 +610,11 @@ export function AddSecurityDialog({
                 onKeyDown={async (e) => { if (e.key === 'Enter') { e.preventDefault(); applyQuote(await picker.check()) } }}
                 placeholder="TL0.DE"
               />
-              <Button type="button" variant="secondary" size="sm" onClick={async () => applyQuote(await picker.check())} disabled={picker.busy || !picker.ticker.trim()}>
+              <Button type="button" variant="secondary" size="sm" onClick={async () => applyQuote(await picker.check())} disabled={busy || !picker.ticker.trim()}>
                 {picker.busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
               </Button>
             </div>
           </Field>
-          {picker.matches && <Matches matches={picker.matches} onPick={pick} />}
-          {picker.found && <Found quote={picker.found} />}
           <Field label="Nombre">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
