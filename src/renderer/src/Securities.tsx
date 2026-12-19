@@ -179,8 +179,8 @@ export function SecurityDetail({
   const [details, setDetails] = useState<DetailsResult | null>(null)
   useEffect(() => {
     setDetails(null)
-    window.trades.getDetails(s.ticker, s.isin).then(setDetails)
-  }, [s.ticker, s.isin])
+    window.trades.getDetails(s.ticker).then(setDetails)
+  }, [s.ticker])
 
   const position = positionOf(data, s.id)
   const d = details?.ok ? details.details : null
@@ -235,7 +235,7 @@ export function SecurityDetail({
             : position ? `Desde el ${formatDate(position.lots.map((x) => x.date).sort()[0])}` : 'Puedes seguir un valor sin tenerlo'} />
       </div>
 
-      <SecurityChart ticker={details ? d?.symbol ?? s.ticker : null} />
+      <SecurityChart ticker={s.ticker} />
     </div>
   )
 }
@@ -416,7 +416,7 @@ function useTickerPicker(initialTicker = '') {
 function Matches({ matches, onPick }: { matches: SecurityMatch[]; onPick: (m: SecurityMatch) => void }) {
   return (
     <div className="matches span-2">
-      <div className="muted small">Elige la bolsa de la que tomar el precio (mejor una en euros, como Xetra o Tradegate):</div>
+      <div className="muted small">Elige la bolsa de la que tomar el precio (la primera es la principal del valor):</div>
       <ul>
         {matches.map((m) => (
           <li key={m.symbol}>
@@ -442,7 +442,7 @@ function Found({ quote }: { quote: PriceQuote }) {
   )
 }
 
-// Resultados de una búsqueda: cada valor con su ISIN comprobado y sus bolsas, la recomendada primero.
+// Resultados de una búsqueda: cada valor con su ISIN comprobado y sus bolsas, la principal primero.
 function SearchResults({ options, onPick, onShowAll }: { options: SecurityOption[]; onPick: (o: SecurityOption, l: SecurityListing) => void; onShowAll?: () => void }) {
   return (
     <div className="matches">
@@ -461,7 +461,7 @@ function SearchResults({ options, onPick, onShowAll }: { options: SecurityOption
             <div className="chips">
               {o.listings.map((l, j) => (
                 <button key={l.symbol} type="button" className={`chip ${j === 0 ? 'active' : ''}`} onClick={() => onPick(o, l)} title={j === 0 ? 'Recomendada para el precio en euros' : undefined}>
-                  {l.symbol} · {l.exchange || '—'}{j === 0 ? ' (recomendada)' : ''}
+                  {l.symbol} · {l.exchange || '—'}{j === 0 ? ' (principal)' : ''}
                 </button>
               ))}
             </div>
@@ -475,7 +475,7 @@ function SearchResults({ options, onPick, onShowAll }: { options: SecurityOption
 }
 
 // Si el intérprete pide un valor y solo hay uno, está claro: se ofrece solo ese, en su bolsa
-// recomendada, para confirmarlo con un clic.
+// principal, para confirmarlo con un clic.
 function clearChoice(options: SecurityOption[]): SecurityOption | null {
   return options.length === 1 ? { ...options[0], listings: options[0].listings.slice(0, 1) } : null
 }

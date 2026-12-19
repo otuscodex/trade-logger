@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { readApiKey } from './secrets'
 import { search } from './prices'
 import { isValidIsin, normalizeIsin } from '../shared/positions'
-import type { NameSearchResult, SecurityListing, SecurityMatch, SecurityOption } from '../shared/prices'
+import { primaryFirst, type NameSearchResult, type SecurityMatch, type SecurityOption } from '../shared/prices'
 
 // Búsqueda de valores por nombre («Tesla»). Yahoo da los candidatos (ticker, bolsa, nombre), pero
 // no el ISIN; Claude propone el ISIN de cada uno y la app lo comprueba buscándolo en Yahoo: solo lo
@@ -32,21 +32,6 @@ const SCHEMA = {
       }
     }
   }
-}
-
-// Bolsas preferidas para el precio en euros: Xetra y Tradegate primero, luego otras europeas.
-const EXCHANGE_RANK: [RegExp, number][] = [
-  [/xetra|\.de$/i, 0],
-  [/tradegate/i, 1],
-  [/frankfurt|\.f$/i, 2],
-  [/madrid|\.mc$/i, 3],
-  [/paris|amsterdam|milan|brussels|lisbon|\.(pa|as|mi|br|ls)$/i, 4],
-  [/stuttgart|munich|berlin|dusseldorf|hamburg|\.(sg|mu|be|du|hm)$/i, 5]
-]
-function rank(l: SecurityListing): number {
-  const key = `${l.exchange} ${l.symbol}`
-  for (const [re, r] of EXCHANGE_RANK) if (re.test(key)) return r
-  return 10
 }
 
 const simplify = (name: string): string =>
@@ -104,7 +89,7 @@ const toOption = (isin: string, group: SecurityMatch[]): SecurityOption => ({
   verified: true,
   name: group[0].name,
   quoteType: group[0].quoteType,
-  listings: group.map((m) => ({ symbol: m.symbol, exchange: m.exchange })).sort((a, b) => rank(a) - rank(b))
+  listings: primaryFirst(isin, group.map((m) => ({ symbol: m.symbol, exchange: m.exchange })))
 })
 
 // Busca valores por ISIN o por nombre y devuelve solo opciones completas: con su ISIN comprobado y

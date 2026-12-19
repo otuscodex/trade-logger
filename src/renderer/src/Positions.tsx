@@ -108,7 +108,8 @@ export default function Positions({ onHome }: { onHome: () => void }) {
   }
 
   useEffect(() => {
-    api.listPositions().then(apply)
+    // Una vez, los valores pasan a su bolsa principal (si cambia algo, llegan los datos nuevos).
+    api.listPositions().then(apply).then(() => api.usePrimaryMarkets()).then((r) => { if (r) apply(r) })
     api.getSettings().then(setSettings)
     api.getPrices().then(setPrices)
   }, [])

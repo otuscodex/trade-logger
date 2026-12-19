@@ -4,7 +4,8 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import YahooFinance from 'yahoo-finance2'
 import { getPaths } from './workspace'
 import type { DetailsResult, PriceQuote, PricesState, RateResult, SearchResult, SecurityDetails, SecurityMatch } from '../shared/prices'
-import { marketName } from '../shared/prices'
+import { isValidIsin, normalizeIsin } from '../shared/positions'
+import { marketName, primaryFirst } from '../shared/prices'
 import type { HistoryPoint, HistoryResult } from '../shared/history'
 
 // Precios aproximados (con unos 15 minutos de retraso) desde Yahoo Finance, y tipos de
@@ -133,7 +134,8 @@ async function lookup(symbol: string): Promise<{ ok: true; quote: PriceQuote } |
   }
 }
 
-// Busca valores por ISIN o por nombre. Devuelve acciones, ETFs y fondos, sin noticias.
+// Busca valores por ISIN o por nombre. Devuelve acciones, ETFs y fondos, sin noticias, con la bolsa
+// por su nombre legible. Por ISIN, la bolsa principal va primero.
 export async function search(query: string): Promise<SearchResult> {
   const q = typeof query === 'string' ? query.trim() : ''
   if (q.length < 2 || q.length > 40) return { ok: false, error: 'Escribe un ISIN o un nombre.' }
@@ -147,11 +149,12 @@ export async function search(query: string): Promise<SearchResult> {
       .map((x) => ({
         symbol: String(x['symbol']),
         name: String(x['longname'] ?? x['shortname'] ?? ''),
-        exchange: String(x['exchDisp'] ?? x['exchange'] ?? ''),
+        exchange: marketName(String(x['exchange'] ?? ''), String(x['exchDisp'] ?? '')),
         quoteType: String(x['quoteType'] ?? '')
       }))
     if (matches.length === 0) return { ok: false, error: `Yahoo no encuentra «${q}». Prueba con el nombre o escribe el ticker.` }
-    return { ok: true, matches }
+    const isin = normalizeIsin(q)
+    return { ok: true, matches: isValidIsin(isin) ? primaryFirst(isin, matches) : matches }
   } catch (err) {
     console.error('[search]', err)
     return { ok: false, error: 'No se pudo buscar. Revisa la conexión.' }
@@ -161,55 +164,13 @@ export async function search(query: string): Promise<SearchResult> {
 // --- Datos básicos de un valor ---
 
 const detailsCache = new Map<string, { at: number; result: DetailsResult }>()
-const primaryCache = new Map<string, string>() // ISIN → ticker de la bolsa principal, durante la sesión
-
-// Bolsas de origen según el país del ISIN (sus dos primeras letras), en códigos de Yahoo.
-const HOME_MARKETS: Record<string, string[]> = {
-  US: ['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS'],
-  DE: ['GER'], FR: ['PAR'], NL: ['AMS'], BE: ['BRU'], PT: ['LIS'], ES: ['MCE'], IT: ['MIL'],
-  GB: ['LSE'], CH: ['EBS', 'VTX'], SE: ['STO'], FI: ['HEL'], DK: ['CPH'], NO: ['OSL'], AT: ['VIE'],
-  CA: ['TOR'], JP: ['JPX'], HK: ['HKG'], AU: ['ASX']
-}
-
-// Ticker de la bolsa principal de un ISIN: entre lo que Yahoo devuelve al buscarlo, el de la bolsa
-// del país emisor; si no hay ninguno (por ejemplo, ETF irlandeses), el primero, que Yahoo ordena por
-// relevancia. Si no se puede, se queda con el ticker guardado.
-export function pickPrimary(isin: string, quotes: Record<string, unknown>[]): string | null {
-  const valid = quotes.filter((x) => x['isYahooFinance'] !== false && typeof x['symbol'] === 'string' &&
-    ['EQUITY', 'ETF'].includes(String(x['quoteType'] ?? '')))
-  if (valid.length === 0) return null
-  const home = HOME_MARKETS[isin.slice(0, 2).toUpperCase()] ?? []
-  const own = valid.find((x) => home.includes(String(x['exchange'] ?? '').toUpperCase()))
-  return String((own ?? valid[0])['symbol'])
-}
-
-async function primarySymbol(isin: string | null | undefined, fallback: string): Promise<string> {
-  if (!isin || !/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin)) return fallback
-  const known = primaryCache.get(isin)
-  if (known) return known
-  try {
-    const r = (await yf.search(isin, { quotesCount: 12, newsCount: 0 }, { validateResult: false })) as unknown as { quotes?: Record<string, unknown>[] }
-    const found = pickPrimary(isin, r?.quotes ?? [])
-    if (found) {
-      primaryCache.set(isin, found.toUpperCase())
-      return found.toUpperCase()
-    }
-  } catch (err) {
-    console.error('[details:primary]', err)
-  }
-  return fallback
-}
-
-// Precio y variación del día en la bolsa principal del valor, también en euros. Se guarda 5 minutos
-// en memoria.
-async function details(symbol: string, isin?: string | null): Promise<DetailsResult> {
-  const stored = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
-  if (!/^[A-Z0-9.\-=^]{1,20}$/.test(stored)) return { ok: false, error: 'Ticker no válido.' }
-  const key = `${stored}|${isin ?? ''}`
-  const cached = detailsCache.get(key)
+// Precio y variación del día del valor, también en euros. Se guarda 5 minutos en memoria.
+async function details(symbol: string): Promise<DetailsResult> {
+  const s = typeof symbol === 'string' ? symbol.trim().toUpperCase() : ''
+  if (!/^[A-Z0-9.\-=^]{1,20}$/.test(s)) return { ok: false, error: 'Ticker no válido.' }
+  const cached = detailsCache.get(s)
   if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.result
   try {
-    const s = await primarySymbol(isin, stored)
     const q = (await yf.quote(s, {}, { validateResult: false })) as unknown as Record<string, unknown> | undefined
     if (!q || typeof q['currency'] !== 'string') return { ok: false, error: `Yahoo no tiene datos de ${s}.` }
     const rawCur = String(q['currency'])
@@ -242,7 +203,7 @@ async function details(symbol: string, isin?: string | null): Promise<DetailsRes
       marketTime: time instanceof Date ? time.toISOString() : null
     }
     const result: DetailsResult = { ok: true, details: d }
-    detailsCache.set(key, { at: Date.now(), result })
+    detailsCache.set(s, { at: Date.now(), result })
     return result
   } catch (err) {
     console.error('[details]', err)
@@ -367,7 +328,7 @@ export function registerPricesIpc(): void {
   ipcMain.handle('prices:refresh', (_e, symbols: unknown) => refresh(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
   ipcMain.handle('prices:lookup', (_e, symbol: string) => lookup(symbol))
   ipcMain.handle('prices:history', (_e, symbol: string, from: string, target: string, interval: unknown) => history(symbol, from, target, interval))
-  ipcMain.handle('prices:details', (_e, symbol: string, isin?: string | null) => details(symbol, isin))
+  ipcMain.handle('prices:details', (_e, symbol: string) => details(symbol))
   ipcMain.handle('prices:search', (_e, query: string) => search(query))
   ipcMain.handle('fx:ecb', (_e, currency: string, date: string) => ecbRate(currency, date))
 }

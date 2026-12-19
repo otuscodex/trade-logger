@@ -762,6 +762,19 @@ export function listPositions(): PositionsResult {
   return run(load)
 }
 
+// Pasa un valor (y su posición) a otro ticker y bolsa, como «Editar valor». Devuelve si cambió algo;
+// un choque con otro valor se deja como está.
+export function moveSecurityToMarket(securityId: string, ticker: string, exchange: string): boolean {
+  try {
+    const data = load()
+    const before = data.history.length
+    return updateSecurity(securityId, { ticker, exchange }, data).history.length !== before
+  } catch (err) {
+    if (!(err instanceof UserError)) console.error('[positions:market]', err)
+    return false
+  }
+}
+
 // Comprobación de forma de positions.json (para leerlo y para restaurar copias).
 const str = (v: unknown): boolean => typeof v === 'string'
 const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v)

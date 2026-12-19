@@ -720,3 +720,26 @@ Petición del propietario tras probar la ficha en la Beta.
 **Cómo.** `details(symbol, isin)` y `pickPrimary` en `src/main/prices.ts`, `marketName` en
 `src/shared/prices.ts` y `SecurityDetail` en `src/renderer/src/Securities.tsx`. Probado en el
 navegador con datos simulados y la elección de bolsa con resultados de Yahoo inventados.
+
+## 2026-12-19 · Posiciones con la bolsa principal del valor (0.1.41)
+
+El propietario pidió que las posiciones usen la misma bolsa que su valor, la principal que se ve en
+la ficha (0.1.40).
+
+**Decisiones.**
+- El ticker del valor pasa a ser el de su bolsa principal y la posición, como siempre, usa el de su
+  valor. La ficha deja de buscar la bolsa principal por su cuenta: usa el ticker del valor. Así
+  lista, ficha, posiciones y gráficas usan la misma cotización, pasada a euros (Yahoo da el
+  cambio; ya se hacía para valores fuera del euro).
+- La bolsa principal se elige igual en todas las búsquedas por ISIN (`primaryFirst` en
+  `src/shared/prices.ts`): la del país emisor o, si no hay, la primera de Yahoo. Sustituye al orden
+  anterior, que ponía Xetra y Tradegate primero. Las bolsas se guardan y muestran con nombre legible
+  (`marketName`).
+- Los valores existentes se pasan una vez a su bolsa principal al abrir la app (`src/main/markets.ts`),
+  con «Editar valor» por debajo, así queda en el historial y la posición se actualiza. Se saltan las
+  posiciones antiguas que no están en euros. Si Yahoo falla se reintenta; al terminar se anota
+  `primaryMarkets: true` en `settings.json`.
+
+**Cómo.** Probado con Yahoo simulado: Tesla pasa de TL0.DE a TSLA (Nasdaq) con su posición, un ETF
+irlandés se queda en el primero de Yahoo, queda en el historial y no se repite; con un fallo de red no
+se marca como hecho.

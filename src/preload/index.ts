@@ -49,8 +49,9 @@ const api = {
   searchSecurities: (query: string): Promise<SearchResult> => ipcRenderer.invoke('prices:search', query),
   getHistory: (symbol: string, from: string, currency: string, interval: '1d' | '1wk' = '1d'): Promise<HistoryResult> =>
     ipcRenderer.invoke('prices:history', symbol, from, currency, interval),
+  usePrimaryMarkets: (): Promise<PositionsResult | null> => ipcRenderer.invoke('securities:use-primary-markets'),
   searchByName: (query: string): Promise<NameSearchResult> => ipcRenderer.invoke('securities:search-name', query),
-  getDetails: (symbol: string, isin?: string | null): Promise<DetailsResult> => ipcRenderer.invoke('prices:details', symbol, isin ?? null),
+  getDetails: (symbol: string): Promise<DetailsResult> => ipcRenderer.invoke('prices:details', symbol),
   addSecurity: (input: SecurityInput): Promise<PositionsResult> => ipcRenderer.invoke('securities:add', input),
   updateSecurity: (securityId: string, patch: SecurityPatch): Promise<PositionsResult> =>
     ipcRenderer.invoke('securities:update', securityId, patch),

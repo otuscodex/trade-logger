@@ -30,13 +30,13 @@ export interface SecurityMatch {
 
 export type SearchResult = { ok: true; matches: SecurityMatch[] } | { ok: false; error: string }
 
-// Datos básicos de un valor para su ficha en la pantalla de Valores, tomados de su bolsa principal
-// (la de origen: Nasdaq para Tesla), no de la que se usa para el precio de la posición. Importes en la
-// divisa de la cotización (ya normalizada); `eurPrice` y `eurChange` pasados a euros.
+// Datos básicos de un valor para su ficha en la pantalla de Valores, de su ticker (el de su bolsa
+// principal). Importes en la divisa de la cotización (ya normalizada); `eurPrice` y `eurChange`
+// pasados a euros.
 export interface SecurityDetails {
-  symbol: string // ticker en la bolsa principal
+  symbol: string
   name: string
-  market: string // nombre legible de la bolsa principal: «Nasdaq», «NYSE», «Xetra»…
+  market: string // nombre legible de la bolsa: «Nasdaq», «NYSE», «Xetra»…
   quoteType: string
   currency: string
   price: number | null
@@ -90,3 +90,22 @@ export interface SecurityOption {
 export type NameSearchResult =
   | { ok: true; options: SecurityOption[]; note: string | null }
   | { ok: false; error: string }
+
+// Bolsas de origen según el país del ISIN (sus dos primeras letras), por su nombre legible.
+const HOME_MARKETS: Record<string, string[]> = {
+  US: ['Nasdaq', 'NYSE', 'NYSE American', 'NYSE Arca', 'Cboe'],
+  DE: ['Xetra'], FR: ['Euronext París'], NL: ['Euronext Ámsterdam'], BE: ['Euronext Bruselas'],
+  PT: ['Euronext Lisboa'], ES: ['Bolsa de Madrid'], IT: ['Borsa Italiana'], GB: ['Bolsa de Londres'],
+  CH: ['SIX Suiza'], SE: ['Nasdaq Estocolmo'], FI: ['Nasdaq Helsinki'], DK: ['Nasdaq Copenhague'],
+  NO: ['Bolsa de Oslo'], AT: ['Bolsa de Viena'], IE: ['Euronext Dublín'], CA: ['Bolsa de Toronto'],
+  JP: ['Bolsa de Tokio'], HK: ['Bolsa de Hong Kong'], AU: ['Bolsa de Australia']
+}
+
+// Ordena las cotizaciones de un ISIN con la bolsa principal primero: la del país emisor y, si no
+// hay ninguna (por ejemplo, ETF irlandeses), el orden de Yahoo, que va por relevancia. La primera es
+// la que se propone para el valor y de la que salen sus precios.
+export function primaryFirst<T extends { exchange: string }>(isin: string | null | undefined, list: T[]): T[] {
+  const home = HOME_MARKETS[(isin ?? '').slice(0, 2).toUpperCase()] ?? []
+  const isHome = (x: T): number => (home.includes(x.exchange) ? 0 : 1)
+  return [...list].sort((a, b) => isHome(a) - isHome(b))
+}
