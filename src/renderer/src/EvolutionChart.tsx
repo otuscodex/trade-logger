@@ -9,12 +9,12 @@ import { formatDate, formatMoney, formatQuantity } from './format'
 // Evolución del precio desde la primera compra: cierre diario (Yahoo), precio medio de lo abierto
 // como referencia y marcas de cada compra (▲) y venta (▼) a su precio.
 
-const H = 260
-const PAD = { top: 16, right: 16, bottom: 28, left: 64 }
+export const H = 260
+export const PAD = { top: 16, right: 16, bottom: 28, left: 64 }
 
 type Marker = { kind: 'buy' | 'sell'; date: string; price: number; text: string }
 
-function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+export function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(800)
   useEffect(() => {
@@ -26,9 +26,9 @@ function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [ref, w]
 }
 
-const t = (iso: string): number => new Date(`${iso}T00:00:00Z`).getTime()
+export const t = (iso: string): number => new Date(`${iso}T00:00:00Z`).getTime()
 
-function niceTicks(min: number, max: number, count = 5): number[] {
+export function niceTicks(min: number, max: number, count = 5): number[] {
   const span = max - min || Math.abs(max) || 1
   const step0 = span / count
   const mag = 10 ** Math.floor(Math.log10(step0))

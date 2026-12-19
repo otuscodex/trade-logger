@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, HandCoins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Scissors, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Code2, Coins, LineChart, HandCoins, History, Home, Loader2, Megaphone, Pencil, Plus, Receipt, RefreshCw, Scissors, Search, Settings as SettingsIcon, ShoppingCart, Sparkles, Trash2, TrendingDown, Undo2, Wallet } from 'lucide-react'
 import type { PositionsResult } from '../../main/positions'
 import {
   isOpen,
@@ -35,8 +35,13 @@ import {
   type SellInput,
   type SplitInput,
   type CapitalReturn,
-  type CapitalReturnInput
+  type CapitalReturnInput,
+  type Security,
+  type SecurityKind,
+  kindFromQuoteType,
+  SECURITY_KIND_LABEL
 } from '../../shared/positions'
+import { AddSecurityDialog, EditSecurityDialog, SecurityDetail, SecurityList, KINDS } from './Securities'
 import type { PriceQuote, PricesState, SecurityMatch } from '../../shared/prices'
 import type { Proposal } from '../../shared/assistant'
 import Settings from './Settings'
@@ -64,8 +69,9 @@ type CapitalReturnInitial = { date?: string | null; amount?: number | null }
 type LotInitial = { date?: string; quantity?: number; price?: number; fee?: number; expectedSellFee?: number }
 
 type DialogState =
-  | { kind: 'buy'; position?: Position; initial?: BuyInitial; fromAssistant?: boolean }
-  | { kind: 'edit-position'; position: Position }
+  | { kind: 'buy'; position?: Position; security?: Security; initial?: BuyInitial; fromAssistant?: boolean }
+  | { kind: 'add-security' }
+  | { kind: 'edit-security'; security: Security }
   | { kind: 'dividend'; position: Position; dividend?: Dividend; initial?: DividendInitial; fromAssistant?: boolean }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
   | { kind: 'split'; position: Position; initial?: SplitInitial; fromAssistant?: boolean }
@@ -74,7 +80,7 @@ type DialogState =
   | { kind: 'confirm'; title: string; text: string; confirm: string; action: () => Promise<PositionsResult> }
   | null
 
-type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'import' } | { kind: 'history' } | { kind: 'tax' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'securities' } | { kind: 'security'; id: string } | { kind: 'import' } | { kind: 'history' } | { kind: 'tax' } | { kind: 'news' } | { kind: 'dev' } | { kind: 'settings' }
 
 export default function Positions({ onHome }: { onHome: () => void }) {
   const api = window.trades
@@ -86,6 +92,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
     setSettings(await api.setSettings(patch))
   }
   const [showClosed, setShowClosed] = useState(false)
+  const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [prices, setPrices] = useState<PricesState>({ quotes: {}, error: null })
   const [refreshing, setRefreshing] = useState(false)
@@ -106,8 +113,12 @@ export default function Positions({ onHome }: { onHome: () => void }) {
     api.getPrices().then(setPrices)
   }, [])
 
+  // Se actualizan los precios de las posiciones abiertas y de los valores visibles.
   const openSymbols = useMemo(
-    () => (data?.positions ?? []).filter(isOpen).map((p) => p.ticker).sort().join(','),
+    () => [...new Set([
+      ...(data?.positions ?? []).filter(isOpen).map((p) => p.ticker),
+      ...(data?.securities ?? []).filter((s) => !s.hidden).map((s) => s.ticker)
+    ])].sort().join(','),
     [data]
   )
   const refreshPrices = async (): Promise<void> => {
@@ -140,7 +151,10 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         const existing =
           (proposal.isin ? data.positions.find((p) => p.isin === proposal.isin) : undefined) ??
           data.positions.find((p) => p.ticker === proposal.ticker)
-        setDialog({ kind: 'buy', position: existing, initial: proposal, fromAssistant: true })
+        const security = existing ? undefined :
+          (proposal.isin ? data.securities.find((s) => s.isin === proposal.isin) : undefined) ??
+          data.securities.find((s) => s.ticker === proposal.ticker)
+        setDialog({ kind: 'buy', position: existing, security, initial: proposal, fromAssistant: true })
         break
       }
       case 'sell': {
@@ -200,6 +214,8 @@ export default function Positions({ onHome }: { onHome: () => void }) {
   }
 
   const selected = view.kind === 'detail' ? data?.positions.find((p) => p.id === view.id) ?? null : null
+  const selectedSecurity = view.kind === 'security' ? data?.securities.find((s) => s.id === view.id) ?? null : null
+  const securityOfPosition = (p: Position): Security | undefined => data?.securities.find((s) => s.id === p.securityId)
 
   return (
     <div className="page">
@@ -230,6 +246,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       <nav className="tabs">
         <button className={`tab ${view.kind === 'list' || view.kind === 'detail' ? 'active' : ''}`} onClick={() => setView({ kind: 'list' })}>
           <Wallet size={16} /> Posiciones
+        </button>
+        <button className={`tab ${view.kind === 'securities' || view.kind === 'security' ? 'active' : ''}`} onClick={() => setView({ kind: 'securities' })}>
+          <LineChart size={16} /> Valores
         </button>
         <button className={`tab ${view.kind === 'history' ? 'active' : ''}`} onClick={() => setView({ kind: 'history' })}>
           <History size={16} /> Historial
@@ -271,13 +290,51 @@ export default function Positions({ onHome }: { onHome: () => void }) {
         <Novedades />
       ) : view.kind === 'history' ? (
         <HistoryView entries={data.history} />
+      ) : view.kind === 'securities' ? (
+        <SecurityList
+          data={data}
+          prices={prices}
+          showHidden={showHidden}
+          onToggleHidden={() => setShowHidden((v) => !v)}
+          onOpen={(id) => setView({ kind: 'security', id })}
+          onAdd={() => setDialog({ kind: 'add-security' })}
+        />
+      ) : view.kind === 'security' ? (
+        selectedSecurity ? (
+          <SecurityDetail
+            data={data}
+            security={selectedSecurity}
+            prices={prices}
+            onBack={() => setView({ kind: 'securities' })}
+            onEdit={() => setDialog({ kind: 'edit-security', security: selectedSecurity })}
+            onBuy={() => {
+              const p = data.positions.find((x) => x.securityId === selectedSecurity.id)
+              setDialog(p ? { kind: 'buy', position: p } : { kind: 'buy', security: selectedSecurity })
+            }}
+            onOpenPosition={(id) => setView({ kind: 'detail', id })}
+            onHide={() => submit(api.setSecurityHidden(selectedSecurity.id, true))}
+            onShow={() => submit(api.setSecurityHidden(selectedSecurity.id, false))}
+            onDelete={() =>
+              setDialog({
+                kind: 'confirm',
+                title: `Eliminar ${selectedSecurity.name || selectedSecurity.ticker}`,
+                text: 'El valor deja de estar en seguimiento. No tiene operaciones, así que no se pierde nada. Quedará anotado en el historial.',
+                confirm: 'Eliminar',
+                action: () => api.deleteSecurity(selectedSecurity.id)
+              })
+            }
+          />
+        ) : (
+          <Card className="empty"><p className="muted">Ese valor ya no existe.</p><Button variant="outline" onClick={() => setView({ kind: 'securities' })}>Volver a Valores</Button></Card>
+        )
       ) : selected ? (
         <PositionDetail
           position={selected}
+          onOpenSecurity={() => setView({ kind: 'security', id: selected.securityId })}
           quote={quoteFor(prices, selected)}
           onBack={() => setView({ kind: 'list' })}
           onBuyMore={() => setDialog({ kind: 'buy', position: selected })}
-          onEditPosition={() => setDialog({ kind: 'edit-position', position: selected })}
+          onEditPosition={() => { const sec = securityOfPosition(selected); if (sec) setDialog({ kind: 'edit-security', security: sec }) }}
           onAddDividend={() => setDialog({ kind: 'dividend', position: selected })}
           onEditDividend={(dividend) => setDialog({ kind: 'dividend', position: selected, dividend })}
           onDeleteDividend={(d) =>
@@ -345,7 +402,7 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       )}
 
       {dialog?.kind === 'buy' && (
-        <BuyDialog defaultFee={settings.defaultFee} position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
+        <BuyDialog defaultFee={settings.defaultFee} position={dialog.position} security={dialog.security} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.buy(i))} />
       )}
       {dialog?.kind === 'dividend' && (
         <DividendDialog
@@ -364,8 +421,22 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       {dialog?.kind === 'capital-return' && (
         <CapitalReturnDialog position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.addCapitalReturn(i))} />
       )}
-      {dialog?.kind === 'edit-position' && (
-        <EditPositionDialog position={dialog.position} error={error} onClose={close} onSubmit={(patch) => submit(api.updatePosition(dialog.position.id, patch))} />
+      {dialog?.kind === 'add-security' && (
+        <AddSecurityDialog
+          error={error}
+          onClose={close}
+          onSubmit={async (input) => {
+            const result = await api.addSecurity(input)
+            if (apply(result) && result.ok) {
+              setDialog(null)
+              const added = result.data.securities.find((x) => x.isin === input.isin)
+              if (added) setView({ kind: 'security', id: added.id })
+            }
+          }}
+        />
+      )}
+      {dialog?.kind === 'edit-security' && (
+        <EditSecurityDialog security={dialog.security} error={error} onClose={close} onSubmit={(patch) => submit(api.updateSecurity(dialog.security.id, patch))} />
       )}
       {dialog?.kind === 'sell' && (
         <SellDialog defaultFee={settings.defaultFee} position={dialog.position} initial={dialog.initial} fromAssistant={dialog.fromAssistant} error={error} onClose={close} onSubmit={(i) => submit(api.sell(i))} />
@@ -397,6 +468,9 @@ export default function Positions({ onHome }: { onHome: () => void }) {
                     setDialog(null)
                     if (view.kind === 'detail' && !result.data.positions.some((x) => x.id === view.id)) {
                       setView({ kind: 'list' })
+                    }
+                    if (view.kind === 'security' && !result.data.securities.some((x) => x.id === view.id)) {
+                      setView({ kind: 'securities' })
                     }
                   }
                 }}
@@ -646,11 +720,12 @@ function PositionList({
 // ---------- Detalle ----------
 
 function PositionDetail({
-  position: p, quote: q, onBack, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onAddSplit, onUndoSplit, onAddCapitalReturn, onDeleteCapitalReturn, onEditLot, onDeleteLot, onUndoSale
+  position: p, quote: q, onBack, onOpenSecurity, onBuyMore, onEditPosition, onAddDividend, onEditDividend, onDeleteDividend, onSell, onAddSplit, onUndoSplit, onAddCapitalReturn, onDeleteCapitalReturn, onEditLot, onDeleteLot, onUndoSale
 }: {
   position: Position
   quote: PriceQuote | null
   onBack: () => void
+  onOpenSecurity: () => void
   onBuyMore: () => void
   onEditPosition: () => void
   onAddDividend: () => void
@@ -686,7 +761,8 @@ function PositionDetail({
           {p.currency !== 'EUR' && <Badge>{p.currency}</Badge>}
         </div>
         <div className="header-actions">
-          <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre e ISIN"><Pencil size={16} /> Editar valor</Button>
+          <Button variant="ghost" onClick={onOpenSecurity} title="Gráfica y datos básicos del valor"><LineChart size={16} /> Ver valor</Button>
+          <Button variant="ghost" onClick={onEditPosition} title="Ticker, nombre, ISIN y tipo"><Pencil size={16} /> Editar valor</Button>
           <Button variant="ghost" onClick={onAddSplit} disabled={p.lots.length === 0} title="Split o contrasplit"><Scissors size={16} /> Split</Button>
           <Button variant="ghost" onClick={onAddCapitalReturn} disabled={p.lots.length === 0 || p.currency !== 'EUR'} title="Devolución de prima o de capital: reduce el coste de adquisición"><HandCoins size={16} /> Devolución de prima</Button>
           <Button variant="outline" onClick={onAddDividend}><Coins size={16} /> Dividendo</Button>
@@ -962,7 +1038,12 @@ const KIND_LABEL: Record<HistoryEntry['kind'], { text: string; tone: 'neutral' |
   'undo-split': { text: 'Split deshecho', tone: 'warning' },
   'capital-return': { text: 'Devolución de prima', tone: 'success' },
   'delete-capital-return': { text: 'Devolución borrada', tone: 'warning' },
-  import: { text: 'Importado', tone: 'info' }
+  import: { text: 'Importado', tone: 'info' },
+  'add-security': { text: 'Valor añadido', tone: 'success' },
+  'edit-security': { text: 'Corrección del valor', tone: 'warning' },
+  'hide-security': { text: 'Valor oculto', tone: 'neutral' },
+  'show-security': { text: 'Valor visible', tone: 'neutral' },
+  'delete-security': { text: 'Valor eliminado', tone: 'warning' }
 }
 
 function HistoryView({ entries }: { entries: HistoryEntry[] }) {
@@ -1088,10 +1169,11 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
 const n2i = (v: number | null | undefined, fallback = ''): string => (v === null || v === undefined ? fallback : numberToInput(v))
 
 function BuyDialog({
-  defaultFee, position, initial, fromAssistant, error, onClose, onSubmit
+  defaultFee, position, security, initial, fromAssistant, error, onClose, onSubmit
 }: {
   defaultFee: number | null
   position?: Position
+  security?: Security // valor en seguimiento sin posición
   initial?: BuyInitial
   fromAssistant?: boolean
   error: string | null
@@ -1099,10 +1181,12 @@ function BuyDialog({
   onSubmit: (input: BuyInput) => Promise<void>
 }) {
   const lastLot = position ? lotsInFifoOrder(position).at(-1) : undefined
-  const [ticker, setTicker] = useState(position?.ticker ?? initial?.ticker ?? '')
-  const [exchange, setExchange] = useState(position?.exchange ?? '')
-  const [name, setName] = useState(position?.name ?? '')
-  const [isin, setIsin] = useState(position?.isin ?? initial?.isin ?? '')
+  const known = position ?? security
+  const [ticker, setTicker] = useState(known?.ticker ?? initial?.ticker ?? '')
+  const [exchange, setExchange] = useState(known?.exchange ?? '')
+  const [name, setName] = useState(known?.name ?? '')
+  const [isin, setIsin] = useState(known?.isin ?? initial?.isin ?? '')
+  const [kind, setKind] = useState<SecurityKind | ''>('')
   // Todo va en euros; solo una posición antigua en otra divisa sigue en la suya.
   const currency = position?.currency ?? 'EUR'
   const [date, setDate] = useState(initial?.date ?? today())
@@ -1133,6 +1217,8 @@ function BuyDialog({
       setTicker(r.quote.symbol)
       setName(r.quote.name)
       setExchange(r.quote.exchange)
+      const k = kindFromQuoteType(r.quote.quoteType)
+      if (k) setKind((prev) => prev || k)
       const eurPrice = r.quote.currency === 'EUR' ? r.quote.price : r.quote.eurPrice
       if (!price.raw && eurPrice) price.setRaw(numberToInput(Number(eurPrice.toFixed(4))))
     } else {
@@ -1166,31 +1252,34 @@ function BuyDialog({
 
   // Si viene del intérprete con un ticker nuevo, se comprueba al abrir.
   useEffect(() => {
-    if (!position && initial?.ticker) check()
+    if (!known && initial?.ticker) check()
   }, [])
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
     if (!ticker.trim()) return setLocal('Falta el ticker.')
+    if (!known && !isin.trim()) return setLocal('Falta el ISIN: un valor nuevo se añade a tus valores y se identifica por él.')
     if (isin.trim() && !isValidIsin(isin)) return setLocal('El ISIN no es válido (2 letras, 9 caracteres y un dígito de control).')
+    if (!known && !kind) return setLocal('Elige el tipo de valor: acción, ETF o ETC.')
     if (rateInvalid(rate.raw)) return setLocal('El tipo de cambio no es válido.')
     if (!isValidQuantity(quantity.value)) return setLocal(QUANTITY_ERROR)
     if (!(price.value > 0)) return setLocal('El precio debe ser un número mayor que cero.')
     if (!(feeValue(fee.raw) >= 0) || !(feeValue(sellFee.raw) >= 0)) return setLocal('Revisa las comisiones.')
     setLocal(null)
     await onSubmit({
+      securityId: security?.id, kind: kind || null,
       ticker, exchange, name, isin: isin.trim() ? normalizeIsin(isin) : null, date,
       quantity: quantity.value, price: price.value,
       fee: feeValue(fee.raw), expectedSellFee: feeValue(sellFee.raw), eurRate: rateValue(rate.raw)
     })
   }
 
-  const locked = Boolean(position)
+  const locked = Boolean(known)
   const foundEur = found ? (found.currency === 'EUR' ? found.price : found.eurPrice ?? null) : null
   return (
     <form onSubmit={submit}>
       <Dialog
-        title={position ? `Comprar más ${position.ticker}` : 'Nueva compra'}
+        title={position ? `Comprar más ${position.ticker}` : security ? `Comprar ${security.name || security.ticker}` : 'Nueva compra'}
         description="Cada compra es un lote, con importes en euros como los muestra el bróker. Admite fracciones de acción. Al vender, las acciones salen de los lotes más antiguos (FIFO)."
         onClose={onClose}
         footer={
@@ -1204,7 +1293,7 @@ function BuyDialog({
         {(local ?? error) && <Alert>{local ?? error}</Alert>}
         <div className="form-grid">
           {!locked && (
-            <Field label="ISIN" hint="Opcional. Con él se busca el ticker y se identifica el valor.">
+            <Field label="ISIN" hint="Con él se busca el ticker y se identifica el valor. Si el valor es nuevo, se añade a tus valores.">
               <div className="input-with-action">
                 <input
                   className="input"
@@ -1267,6 +1356,14 @@ function BuyDialog({
           <Field label="Nombre">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} />
           </Field>
+          {!locked && (
+            <Field label="Tipo">
+              <select className="input" value={kind} onChange={(e) => setKind(e.target.value as SecurityKind | '')}>
+                {kind === '' && <option value="">Elige…</option>}
+                {KINDS.map((k) => <option key={k} value={k}>{SECURITY_KIND_LABEL[k]}</option>)}
+              </select>
+            </Field>
+          )}
           <Field label="Fecha de compra">
             <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </Field>
@@ -1497,91 +1594,6 @@ function SplitDialog({
             {splitLabel({ from: from.value, to: to.value })[0].toUpperCase() + splitLabel({ from: from.value, to: to.value }).slice(1)}: las {formatQuantity(sharesBefore)} acciones abiertas antes del {formatDate(date)} pasan a ser unas {formatQuantity(sharesAfter)}.
           </p>
         )}
-      </Dialog>
-    </form>
-  )
-}
-
-function EditPositionDialog({
-  position: p, error, onClose, onSubmit
-}: {
-  position: Position
-  error: string | null
-  onClose: () => void
-  onSubmit: (patch: PositionPatch) => Promise<void>
-}) {
-  const [ticker, setTicker] = useState(p.ticker)
-  const [exchange, setExchange] = useState(p.exchange)
-  const [name, setName] = useState(p.name)
-  const [isin, setIsin] = useState(p.isin ?? '')
-  const [found, setFound] = useState<PriceQuote | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [local, setLocal] = useState<string | null>(null)
-
-  const check = async (): Promise<void> => {
-    const t = ticker.trim().toUpperCase()
-    if (!t || t === p.ticker) return
-    setChecking(true)
-    const r = await window.trades.lookupTicker(t)
-    setChecking(false)
-    if (r.ok) {
-      setFound(r.quote)
-      setTicker(r.quote.symbol)
-      setExchange(r.quote.exchange)
-      setLocal(null)
-    } else {
-      setFound(null)
-      setLocal(r.error)
-    }
-  }
-
-  const submit = async (e: FormEvent): Promise<void> => {
-    e.preventDefault()
-    if (!ticker.trim()) return setLocal('Falta el ticker.')
-    if (isin.trim() && !isValidIsin(isin)) return setLocal('El ISIN no es válido (2 letras, 9 caracteres y un dígito de control).')
-    setLocal(null)
-    await onSubmit({ ticker, exchange, name, isin: isin.trim() ? normalizeIsin(isin) : null })
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <Dialog
-        title={`Editar ${p.ticker}`}
-        description="Cambiar el ticker solo cambia de dónde sale el precio actual: tus lotes y ventas no cambian. Quedará anotado en el historial."
-        onClose={onClose}
-        footer={
-          <>
-            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit">Guardar cambios</Button>
-          </>
-        }
-      >
-        {(local ?? error) && <Alert>{local ?? error}</Alert>}
-        <div className="form-grid">
-          <Field label="Ticker de Yahoo Finance">
-            <div className="input-with-action">
-              <input className="input" value={ticker} onChange={(e) => { setTicker(e.target.value.toUpperCase()); setFound(null) }} onBlur={check} autoFocus />
-              <Button type="button" variant="secondary" size="sm" onClick={check} disabled={checking || !ticker.trim()}>
-                {checking ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Comprobar
-              </Button>
-            </div>
-          </Field>
-          <Field label="ISIN">
-            <input className="input" value={isin} onChange={(e) => setIsin(e.target.value.toUpperCase())} maxLength={14} placeholder="Sin ISIN" />
-          </Field>
-          {found && (
-            <div className="found span-2">
-              <CheckCircle2 size={16} className="step-icon ok" />
-              <span><strong>{found.name || found.symbol}</strong> · {found.exchange} · cotiza a {formatMoney(found.price, found.currency)}</span>
-            </div>
-          )}
-          <Field label="Bolsa">
-            <input className="input" value={exchange} onChange={(e) => setExchange(e.target.value)} disabled={Boolean(found)} />
-          </Field>
-          <Field label="Nombre">
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-        </div>
       </Dialog>
     </form>
   )

@@ -6,6 +6,13 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Valores en seguimiento.** Nueva pestaña Valores con las acciones, ETF y ETC que sigues, los
+  tengas o no. Añade un valor por su ISIN y elige la bolsa de la que sale el precio. Cada valor
+  muestra su precio, la variación del día, el rango de 52 semanas, su sector o categoría y una
+  gráfica de 1 mes a máximo. Tus posiciones cuelgan ahora de su valor. Un valor sin operaciones se
+  puede eliminar, y uno que ya vendiste, ocultar (vuelve a aparecer si lo compras). Si alguna
+  posición antigua no tenía ISIN, la verás marcada como «ISIN pendiente» para completarlo.
+
 - **Importar tu historial desde Excel.** Elige el Excel donde llevas tus operaciones y Claude lo
   interpreta fila a fila. Antes de guardar nada ves la relación completa: cada fila del Excel con lo
   que se ha entendido, el precio y la comisión deducidos y los avisos, para revisarla, corregirla o

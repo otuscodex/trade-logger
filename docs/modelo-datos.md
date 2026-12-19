@@ -7,7 +7,7 @@ de estos ficheros. Los tipos de referencia están en `src/shared/`.
 
 | Fichero | Ubicación | Contenido | Versión |
 | --- | --- | --- | --- |
-| `positions.json` | Carpeta de datos | Posiciones, lotes, ventas, dividendos, devoluciones de prima, splits e historial | `schemaVersion: 6` |
+| `positions.json` | Carpeta de datos | Valores, posiciones, lotes, ventas, dividendos, devoluciones de prima, splits e historial | `schemaVersion: 7` |
 | `positions.json.bak` | Carpeta de datos | Copia de `positions.json` antes de la última escritura | — |
 | `positions.json.antes-de-restaurar-…` | Carpeta de datos | Posiciones que había antes de restaurar una copia | — |
 | `positions.json.antes-de-importar-…` | Carpeta de datos | Posiciones que había antes de importar un historial desde Excel | — |
@@ -23,8 +23,9 @@ Todas las escrituras de JSON son atómicas: se escribe un `.tmp` y se renombra.
 
 ```
 PositionsFile
-├── schemaVersion: 6
-├── positions: Position[]
+├── schemaVersion: 7
+├── securities: Security[]   (valores en seguimiento)
+├── positions: Position[]    (cada una apunta a su valor por id)
 │   ├── lots: Lot[]          (cada compra)
 │   ├── sales: Sale[]        (cada venta)
 │   │   └── parts: SalePart[] (qué acciones salen de qué lote, por id)
@@ -35,15 +36,28 @@ PositionsFile
 └── history: HistoryEntry[]  (apunta a su posición por id)
 ```
 
+### Security
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `id` | texto (UUID) | Identificador |
+| `isin` | texto o `null` | Código ISIN en mayúsculas, validado con su dígito de control y único. `null` («ISIN pendiente») solo en valores que vienen de posiciones antiguas sin ISIN |
+| `ticker` | texto | Símbolo de Yahoo Finance del que sale el precio, en mayúsculas (`TL0.DE`, `AAPL`) |
+| `exchange` | texto | Bolsa, tal como la da Yahoo. Ticker y bolsa no se repiten entre valores |
+| `name` | texto | Nombre del valor |
+| `kind` | `stock`, `etf`, `etc` o `null` | Acción, ETF o ETC; `null` si no se sabe (valores creados al convertir posiciones antiguas) |
+| `hidden` | booleano | Oculto en la lista de Valores. Solo puede ser `true` si el valor tiene posición y no está abierta |
+| `createdAt` | fecha y hora ISO | Cuándo se añadió |
+
+Un valor sin posición no tiene operaciones y se puede eliminar.
+
 ### Position
 
 | Campo | Tipo | Descripción |
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
-| `ticker` | texto | Símbolo de Yahoo Finance, en mayúsculas (`SAN.MC`, `AAPL`) |
-| `exchange` | texto | Bolsa, tal como la da Yahoo |
-| `name` | texto | Nombre del valor |
-| `isin` | texto o `null` | Código ISIN en mayúsculas (`US0378331005`), validado con su dígito de control |
+| `securityId` | texto | Valor del que cuelga; como mucho una posición por valor |
+| `ticker`, `exchange`, `name`, `isin` | texto (`isin` puede ser `null`) | Copia de los datos de su valor, que mantiene el proceso principal en cada escritura |
 | `currency` | texto | Divisa ISO de 3 letras; todos los importes de la posición van en ella. Siempre `EUR` en las posiciones nuevas; otra solo en las anteriores a la 0.1.27 |
 | `lots` | `Lot[]` | Lotes, abiertos y vendidos |
 | `sales` | `Sale[]` | Ventas, en orden cronológico |
@@ -140,12 +154,18 @@ el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir c
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `at` | fecha y hora ISO | Cuándo se registró |
-| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split`, `capital-return`, `delete-capital-return`, `import` | Tipo de operación |
-| `positionId` | texto | Posición afectada |
+| `kind` | `buy`, `sell`, `edit-lot`, `delete-lot`, `undo-sale`, `edit-position`, `dividend`, `edit-dividend`, `delete-dividend`, `split`, `undo-split`, `capital-return`, `delete-capital-return`, `import`, `add-security`, `edit-security`, `hide-security`, `show-security`, `delete-security` | Tipo de operación |
+| `positionId` | texto | Posición afectada; vacío en lo que afecta a un valor sin posición |
+| `securityId` | texto, opcional | Valor afectado (en las entradas desde la 0.1.36) |
 | `ticker`, `currency` | texto | Copia, para leer el historial aunque la posición ya no exista |
 | `summary` | texto | Resumen legible de lo que pasó |
 
 ### Reglas que mantiene el proceso principal
+
+- Antes de cada escritura se enlazan posiciones y valores: una posición con un valor válido toma de
+  él ticker, bolsa, nombre e ISIN; una sin valor (conversión, importación) se enlaza con el valor de
+  su ISIN (o, sin ISIN, de su ticker y bolsa) que aún no tenga posición y le pasa sus datos, o crea
+  uno. Un valor con posición abierta o sin posición nunca queda oculto.
 
 - Orden FIFO: los lotes se ordenan por `date` y, a igual fecha, por orden de inserción.
 - Una venta de N acciones las toma de los lotes abiertos más antiguos: vacía los que hagan falta y
@@ -164,6 +184,7 @@ el split con los valores exactos. Para deshacerlo, los lotes tienen que seguir c
 | 4 | 0.1.29 | `dividends` en cada posición. |
 | 5 | 0.1.32 | `splits` en cada posición. |
 | 6 | 0.1.33 | `capitalReturns` en cada posición. |
+| 7 | 0.1.36 | `securities` (valores) y `securityId` en cada posición. |
 
 Al abrir un fichero en un formato antiguo, la app lo copia tal cual a
 `positions.json.v<N>-<fecha y hora>`, lo convierte paso a paso hasta el actual y lo guarda. Cada paso
@@ -173,12 +194,16 @@ se comprueba en la forma de su versión:
 - 3 → 4: `dividends: []` en cada posición.
 - 4 → 5: `splits: []` en cada posición.
 - 5 → 6: `capitalReturns: []` en cada posición.
+- 6 → 7: cada posición crea su valor con su ticker, bolsa, nombre e ISIN (`null` si no lo tenía),
+  `kind: null` y `hidden: false`, y apunta a él con `securityId`.
 
 Una versión más nueva que la app no se abre.
 - Al borrar el último lote de una posición, la posición se elimina.
 
 Una importación desde Excel no añade campos: crea posiciones, lotes, ventas, dividendos (con
-`gross: null`) y devoluciones de prima normales, y una entrada `import` del historial por valor. El
+`gross: null`) y devoluciones de prima normales, y una entrada `import` del historial por valor.
+Sustituye las operaciones pero conserva los valores en seguimiento: cada posición importada se
+enlaza con el valor de su ISIN, si ya estaba, o crea el suyo. El
 libro y la interpretación de Claude solo viven en memoria hasta aceptar o cancelar; no se guardan.
 
 ## `prices-cache.json`
@@ -191,6 +216,7 @@ Objeto cuyas claves son los tickers en mayúsculas y cuyos valores son `PriceQuo
 | `name`, `exchange`, `quoteType` | texto | Datos del valor según Yahoo |
 | `currency` | texto | Divisa ya normalizada (peniques `GBp` → `GBP`, dividiendo el precio entre 100) |
 | `price` | número | Último precio, en `currency` |
+| `changePct` | número o `null` | Variación del día en %. Falta en las entradas anteriores a la 0.1.36 |
 | `eurPrice` | número o `null` | El precio en euros (igual a `price` si es EUR; si no, con el cambio de Yahoo del momento). Falta en las entradas anteriores a la 0.1.27 |
 | `marketTime` | fecha y hora ISO o `null` | Hora de la cotización |
 | `fetchedAt` | fecha y hora ISO | Cuándo la descargó la app |

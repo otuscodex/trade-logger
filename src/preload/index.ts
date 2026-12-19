@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Paths } from '../main/workspace'
 import type { PositionsResult } from '../main/positions'
-import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput, SplitInput, CapitalReturnInput } from '../shared/positions'
+import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput, SplitInput, CapitalReturnInput, SecurityInput, SecurityPatch } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
-import type { LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
+import type { DetailsResult, LookupResult, PricesState, RateResult, SearchResult } from '../shared/prices'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
@@ -47,8 +47,15 @@ const api = {
   refreshPrices: (symbols: string[]): Promise<PricesState> => ipcRenderer.invoke('prices:refresh', symbols),
   lookupTicker: (symbol: string): Promise<LookupResult> => ipcRenderer.invoke('prices:lookup', symbol),
   searchSecurities: (query: string): Promise<SearchResult> => ipcRenderer.invoke('prices:search', query),
-  getHistory: (symbol: string, from: string, currency: string): Promise<HistoryResult> =>
-    ipcRenderer.invoke('prices:history', symbol, from, currency),
+  getHistory: (symbol: string, from: string, currency: string, interval: '1d' | '1wk' = '1d'): Promise<HistoryResult> =>
+    ipcRenderer.invoke('prices:history', symbol, from, currency, interval),
+  getDetails: (symbol: string): Promise<DetailsResult> => ipcRenderer.invoke('prices:details', symbol),
+  addSecurity: (input: SecurityInput): Promise<PositionsResult> => ipcRenderer.invoke('securities:add', input),
+  updateSecurity: (securityId: string, patch: SecurityPatch): Promise<PositionsResult> =>
+    ipcRenderer.invoke('securities:update', securityId, patch),
+  setSecurityHidden: (securityId: string, hidden: boolean): Promise<PositionsResult> =>
+    ipcRenderer.invoke('securities:set-hidden', securityId, hidden),
+  deleteSecurity: (securityId: string): Promise<PositionsResult> => ipcRenderer.invoke('securities:delete', securityId),
   ecbRate: (currency: string, date: string): Promise<RateResult> => ipcRenderer.invoke('fx:ecb', currency, date),
   interpret: (text: string): Promise<InterpretResult> => ipcRenderer.invoke('assistant:interpret', text),
   getKeyStatus: (): Promise<KeyStatus> => ipcRenderer.invoke('assistant:key-status'),

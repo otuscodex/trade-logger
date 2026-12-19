@@ -14,8 +14,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 
 | Término | Definición |
 | --- | --- |
-| Valor | Lo que cotiza. Se identifica por su ISIN, si se conoce, y por el ticker de Yahoo Finance del que sale el precio (por ejemplo `SAN.MC`, `APC.DE`, `AAPL`). |
-| Posición | Todo lo que se tiene de un valor. Una por ISIN (o, sin ISIN, por ticker y bolsa), con todos los importes en euros. |
+| Valor | Lo que cotiza en bolsa y se sigue en la app: acción, ETF o ETC (sin criptomonedas, bonos ni fondos). Se identifica por su ISIN, obligatorio, y tiene un ticker de Yahoo Finance del que sale el precio (por ejemplo `SAN.MC`, `TL0.DE`, `AAPL`). Puede tener posición o no. |
+| Posición | Todo lo que se tiene de un valor, con todos los importes en euros. Cuelga siempre de su valor; como mucho una por valor. |
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
 | Dividendo | Cada cobro de una posición, abierta o ya vendida: fecha, bruto, retención en origen, retención española y neto. Si solo se conoce el neto, el bruto queda pendiente. |
@@ -85,27 +85,47 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 - Posiciones antiguas en otra divisa (anteriores a la 0.1.27): siguen en su divisa, con el tipo de
   referencia del BCE de cada compra y venta (o el último anterior), que puede quedar vacío y se puede
   editar.
-- ISIN opcional, validado con su dígito de control. Una compra con el ISIN de una posición existente
-  va a esa posición aunque el ticker sea otro.
+- ISIN obligatorio en los valores, validado con su dígito de control. Solo los valores que vienen
+  de posiciones antiguas sin ISIN lo tienen pendiente («ISIN pendiente»), y se puede completar
+  editando el valor; un valor con ISIN no puede quedarse sin él. No puede haber dos valores con el
+  mismo ISIN, ni con el mismo ticker y bolsa.
+- Una compra va a la posición de su valor: el elegido, o el de su ISIN (aunque el ticker sea otro)
+  o, sin ISIN, el de su ticker y bolsa. Si el valor no existe, se añade a la lista de valores, y
+  entonces el ISIN y el tipo son obligatorios.
+- Valores: uno **sin ninguna operación** (sin posición) se puede eliminar; con operaciones, no. Uno
+  con **operaciones pasadas y sin posición abierta** se puede ocultar de la lista de Valores (con
+  opción de ver los ocultos); es la única situación en que se puede ocultar. Si se vuelve a comprar,
+  reaparece solo. Al borrar el último lote de una posición, la posición desaparece y el valor queda
+  en seguimiento sin operaciones.
 
 ## Pantallas
 
 1. **Bienvenida:** instalación, versión con búsqueda de actualizaciones, carpeta de datos.
-2. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
+2. **Valores:** lista de valores en seguimiento (nombre, ticker, ISIN o «ISIN pendiente», tipo,
+   bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
+   «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (ISIN, búsqueda de sus
+   tickers en Yahoo para elegir bolsa, comprobación del ticker, nombre y tipo). Detalle de cada valor
+   con sus datos básicos (precio en euros, variación del día, rango de 52 semanas, bolsa y divisa y,
+   en acciones, sector y capitalización o, en ETF y ETC, categoría), su posición y una gráfica con
+   periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a
+   partir de ahí, en euros). Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
+   comprar. Los precios de las posiciones abiertas y de los valores visibles se actualizan al abrir
+   y cada 5 minutos; los datos básicos se piden al abrir el detalle (5 minutos en memoria).
+3. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
    precio medio, precio actual, coste, valor, resultado latente, realizado, dividendos y retorno
    total); detalle con gráfico de evolución,
-   lotes, ventas y dividendos (registrar, corregir y borrar), devoluciones de prima (registrar,
+   «Ver valor», lotes, ventas y dividendos (registrar, corregir y borrar), devoluciones de prima (registrar,
    con el reparto por lotes antes de guardar, y borrar) y splits (registrar y deshacer el último).
-3. **Historial.**
-4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
+4. **Historial.**
+5. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
    y resultado en euros; totales de ganancias, pérdidas y saldo neto; cada dividendo con bruto,
    retenciones y neto, y sus totales por país; avisos; exportación a CSV y PDF.
-5. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
-6. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
+6. **Novedades:** `CHANGELOG.md` renderizado, visible para todos.
+7. **Dev** (solo con el modo desarrollo activo): journal, especificación y modelo de datos renderizados, con
    pestañas internas (los enlaces entre documentos funcionan), y «Datos guardados»: los JSON de la
    app (`positions.json`, `prices-cache.json`, `settings.json`, `config.json`) como árbol navegable
    de solo lectura, con fechas legibles y una etiqueta por elemento (ticker, fecha, tipo).
-7. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar); comisión por defecto; tus datos (exportar
+8. **Ajustes:** clave de Claude (guardar con validación, reemplazar, borrar); comisión por defecto; tus datos (exportar
    lotes y ventas a CSV, crear y restaurar copia de seguridad); apariencia (tema) e
    interruptor del modo desarrollo.
 
@@ -115,8 +135,9 @@ hay una versión nueva ya descargada, el botón «Actualizar a X.Y.Z» (reinicia
 Actualizaciones: la app las busca al abrir y cada hora mientras está abierta, y las descarga en
 segundo plano. Nunca fuerza el reinicio; si no se pulsa el botón, la versión se instala al cerrar.
 
-Formularios: nueva compra (ISIN con búsqueda en Yahoo de sus tickers, comprobación del ticker),
-editar valor (ticker, bolsa, nombre e ISIN; cambiar el ticker solo cambia de dónde sale el precio),
+Formularios: nueva compra (ISIN con búsqueda en Yahoo de sus tickers, comprobación del ticker; si
+el valor es nuevo, ISIN y tipo obligatorios), añadir valor, editar valor (ticker, bolsa, nombre, ISIN
+y tipo; cambiar el ticker solo cambia de dónde sale el precio),
 venta, dividendo (el neto se calcula a partir del bruto y las retenciones), corrección de lote. Confirmaciones
 para borrar un lote y deshacer una venta.
 
@@ -248,7 +269,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 
 | Dónde | Qué |
 | --- | --- |
-| Carpeta elegida por el usuario | `positions.json` (posiciones, lotes, ventas, historial; escritura atómica + `.bak`), `prices-cache.json`, `settings.json` (ajustes: `devMode`) |
+| Carpeta elegida por el usuario | `positions.json` (valores, posiciones, lotes, ventas, historial; escritura atómica + `.bak`), `prices-cache.json`, `settings.json` (ajustes: `devMode`) |
 | `%APPDATA%\Trade Logger\config.json` | Solo la ruta de la carpeta de datos |
 | Administrador de credenciales de Windows | Clave de Claude (servicio `Trade Logger`, cuenta `anthropic-api-key`) |
 
@@ -256,7 +277,7 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 
 | Servicio | Para qué | Qué recibe |
 | --- | --- | --- |
-| Yahoo Finance (`yahoo-finance2`) | Cotizaciones, comprobación y búsqueda de tickers, cambio de divisa a euros e histórico diario, unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
+| Yahoo Finance (`yahoo-finance2`) | Cotizaciones (con variación del día), comprobación y búsqueda de tickers, cambio de divisa a euros, histórico diario o semanal y datos básicos (`quote` y `quoteSummary` con `assetProfile` o `fundProfile`), unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
 | Anthropic (`api.anthropic.com`) | Intérprete e importación | Ver «Intérprete» e «Importar historial desde Excel» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
