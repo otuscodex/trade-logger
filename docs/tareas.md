@@ -10,7 +10,33 @@ Ninguna por ahora.
 
 ## Propuestas
 
-Ninguna por ahora.
+**Valores en seguimiento.** Una pantalla nueva, «Valores», con lo que cotiza en bolsa y se puede
+comprar en el bróker del propietario: acciones, ETF y ETC. Quedan fuera las criptomonedas, los bonos
+y los fondos (el modelo debe poder ampliarse más adelante). Cada valor se identifica por su
+**ISIN**, que pasa a ser obligatorio, y tiene un ticker de Yahoo en euros (por ejemplo, Xetra o
+Tradegate) del que sale el precio. En este orden:
+
+1. **Pantalla de Valores y migración.**
+   - Lista de valores en seguimiento con su precio actual, que se actualiza como el de las
+     posiciones. Detalle de cada valor con su gráfica (1 mes, 6 meses, 1 año, 5 años y máximo) y
+     datos básicos: nombre, ISIN, tipo (acción, ETF o ETC), bolsa y divisa, precio y variación del
+     día, máximo y mínimo de 52 semanas y, en las acciones, sector y capitalización. Si Yahoo no da
+     precio, el valor se ve «sin precio».
+   - Se añade un valor por ISIN (precisión total: Yahoo da sus tickers y se elige la bolsa).
+   - Toda posición cuelga de un valor. Se pueden seguir valores sin inversión, actual o pasada. Una
+     compra de un valor que no está en la lista lo añade automáticamente.
+   - Un valor se puede **ocultar** si no tiene posición abierta (con opción de ver los ocultos) y
+     **eliminar** solo si no tiene ninguna operación, ni actual ni pasada.
+   - Migración: cada posición existente crea su valor. Las que no tengan ISIN quedan marcadas «ISIN
+     pendiente» para completarlo, sin bloquear nada. Cambia el modelo de datos (nueva versión del
+     fichero con su conversión).
+2. **Búsqueda por nombre.** Al escribir un nombre («Tesla»), Yahoo da los candidatos (ticker, bolsa,
+   nombre) y Claude pone el ISIN de cada uno. La app lo comprueba buscando ese ISIN en Yahoo y solo
+   lo da por bueno si vuelve al mismo valor. Si no se puede comprobar, o no hay clave de Claude, se
+   muestran los candidatos y el ISIN se escribe a mano.
+3. **Intérprete.** Reconoce frases como «añade Tesla como valor» (herramienta nueva, por ejemplo
+   `propose_add_security`), lleva a la pantalla de Valores y muestra las opciones encontradas. Se
+   confirma siempre: si está clarísimo, una sola opción para pulsar; si no, las que más se parecen.
 
 ## Ideas para más adelante
 
@@ -23,4 +49,5 @@ Ninguna por ahora.
   0.1.25), que puede servir de base.
 - Proveedor de precios alternativo con clave (Twelve Data, EODHD o Financial Modeling Prep) si Yahoo
   falla de forma persistente.
+- Bonos y fondos como tipos de valor (Yahoo no da precio de muchos de ellos).
 - Firmar el instalador para evitar el aviso de SmartScreen.
