@@ -30,25 +30,44 @@ export interface SecurityMatch {
 
 export type SearchResult = { ok: true; matches: SecurityMatch[] } | { ok: false; error: string }
 
-// Datos básicos de un valor para su ficha en la pantalla de Valores. Importes en la divisa de la
-// cotización (ya normalizada); `eurPrice` es el precio pasado a euros si cotiza en otra.
+// Datos básicos de un valor para su ficha en la pantalla de Valores, tomados de su bolsa principal
+// (la de origen: Nasdaq para Tesla), no de la que se usa para el precio de la posición. Importes en la
+// divisa de la cotización (ya normalizada); `eurPrice` y `eurChange` pasados a euros.
 export interface SecurityDetails {
-  symbol: string
+  symbol: string // ticker en la bolsa principal
   name: string
-  exchange: string
+  market: string // nombre legible de la bolsa principal: «Nasdaq», «NYSE», «Xetra»…
   quoteType: string
   currency: string
   price: number | null
   eurPrice: number | null
   change: number | null // variación del día, en la divisa
+  eurChange: number | null // variación del día, en euros
   changePct: number | null // variación del día, en %
-  high52: number | null
-  low52: number | null
-  marketCap: number | null // en la divisa de la cotización
-  sector: string | null // acciones
-  industry: string | null // acciones
-  category: string | null // ETF y ETC: categoría de Yahoo
   marketTime: string | null
+}
+
+// Nombre legible de una bolsa a partir del código de Yahoo (`exchange`) o de su nombre largo:
+// «NasdaqGS», «NasdaqGM» y «NasdaqCM» son todas «Nasdaq».
+const MARKETS: Record<string, string> = {
+  NMS: 'Nasdaq', NGM: 'Nasdaq', NCM: 'Nasdaq', NAS: 'Nasdaq',
+  NYQ: 'NYSE', ASE: 'NYSE American', PCX: 'NYSE Arca', BTS: 'Cboe',
+  GER: 'Xetra', FRA: 'Frankfurt', TLO: 'Tradegate', STU: 'Stuttgart', MUN: 'Múnich', BER: 'Berlín',
+  DUS: 'Düsseldorf', HAM: 'Hamburgo', MCE: 'Bolsa de Madrid', PAR: 'Euronext París',
+  AMS: 'Euronext Ámsterdam', BRU: 'Euronext Bruselas', LIS: 'Euronext Lisboa', MIL: 'Borsa Italiana',
+  LSE: 'Bolsa de Londres', IOB: 'Bolsa de Londres', EBS: 'SIX Suiza', VTX: 'SIX Suiza',
+  STO: 'Nasdaq Estocolmo', HEL: 'Nasdaq Helsinki', CPH: 'Nasdaq Copenhague', OSL: 'Bolsa de Oslo',
+  VIE: 'Bolsa de Viena', ISE: 'Euronext Dublín', TOR: 'Bolsa de Toronto', JPX: 'Bolsa de Tokio',
+  HKG: 'Bolsa de Hong Kong', ASX: 'Bolsa de Australia'
+}
+
+export function marketName(code: string | null | undefined, fullName?: string | null): string {
+  const c = (code ?? '').toUpperCase()
+  if (MARKETS[c]) return MARKETS[c]
+  const f = (fullName ?? '').trim()
+  if (/^nasdaq/i.test(f)) return 'Nasdaq'
+  if (/^nyse/i.test(f)) return f.replace(/^nyse/i, 'NYSE')
+  return f || c
 }
 
 export type DetailsResult = { ok: true; details: SecurityDetails } | { ok: false; error: string }

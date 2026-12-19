@@ -105,10 +105,14 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
    bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
    «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (búsqueda por ISIN o
    por nombre, ver «Buscar valores por nombre»; los datos se rellenan solos al elegir). Detalle de cada valor
-   con sus datos básicos (precio en euros, variación del día, rango de 52 semanas, bolsa y divisa y,
-   en acciones, sector y capitalización o, en ETF y ETC, categoría), su posición y una gráfica con
-   periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a
-   partir de ahí, en euros). Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
+   tomado de su bolsa principal (la del país emisor según el ISIN, por ejemplo Nasdaq para Tesla;
+   si no la hay, la primera que da Yahoo al buscar el ISIN): en la cabecera, chips con el tipo, la
+   bolsa principal con nombre legible («Nasdaq», no «NasdaqGS») y el ISIN; tres cifras: precio en
+   euros (con el precio y la hora en esa bolsa), variación del día (en % y en euros por acción y en
+   la posición) y tu posición (acciones y, si está abierta, su valor y el resultado latente); y una
+   gráfica de esa bolsa en euros con periodos de 1 mes, 6 meses, 1 año, 5 años y máximo (cierres
+   diarios hasta 1 año y semanales a partir de ahí). El precio de las posiciones sigue saliendo del
+   ticker guardado. Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
    comprar. Los precios de las posiciones abiertas y de los valores visibles se actualizan al abrir
    y cada 5 minutos; los datos básicos se piden al abrir el detalle (5 minutos en memoria).
 3. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,

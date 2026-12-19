@@ -6,6 +6,10 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Ficha del valor más clara.** Muestra solo lo útil: precio, variación del día (también lo que
+  supone en tu posición) y tu posición con su valor y resultado. Los precios y la gráfica salen de
+  la bolsa principal del valor, que aparece arriba junto al tipo (por ejemplo, Nasdaq para Tesla).
+
 - **Añadir valores, más fácil.** Escribe el nombre o el ISIN y pulsa Buscar. Solo verás valores
   completos, listos para añadir: pulsa el tuyo y la app rellena todos los datos. Si no aparece,
   localiza su ISIN y búscalo por ISIN.
@@ -21,8 +25,7 @@ Ya disponible en Trade Logger Beta.
 
 - **Valores en seguimiento.** Nueva pestaña Valores con las acciones, ETF y ETC que sigues, los
   tengas o no. Añade un valor por su ISIN y elige la bolsa de la que sale el precio. Cada valor
-  muestra su precio, la variación del día, el rango de 52 semanas, su sector o categoría y una
-  gráfica de 1 mes a máximo. Tus posiciones cuelgan ahora de su valor. Un valor sin operaciones se
+  muestra su precio, la variación del día y una gráfica de 1 mes a máximo. Tus posiciones cuelgan ahora de su valor. Un valor sin operaciones se
   puede eliminar, y uno que ya vendiste, ocultar (vuelve a aparecer si lo compras). Si alguna
   posición antigua no tenía ISIN, la verás marcada como «ISIN pendiente» para completarlo.
 

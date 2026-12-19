@@ -6,6 +6,7 @@ import {
   isOpen,
   isValidIsin,
   kindFromQuoteType,
+  latentResult,
   normalizeIsin,
   openLots,
   positionOf,
@@ -160,8 +161,6 @@ export function SecurityList({
 
 // ---------- Detalle ----------
 
-const compact = (n: number, currency: string): string =>
-  new Intl.NumberFormat('es-ES', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(n)
 
 export function SecurityDetail({
   data, security: s, prices, onBack, onEdit, onBuy, onOpenPosition, onHide, onShow, onDelete
@@ -180,14 +179,18 @@ export function SecurityDetail({
   const [details, setDetails] = useState<DetailsResult | null>(null)
   useEffect(() => {
     setDetails(null)
-    window.trades.getDetails(s.ticker).then(setDetails)
-  }, [s.ticker])
+    window.trades.getDetails(s.ticker, s.isin).then(setDetails)
+  }, [s.ticker, s.isin])
 
   const position = positionOf(data, s.id)
   const d = details?.ok ? details.details : null
   const cached = eurQuote(prices, s.ticker)
-  const eur = d?.eurPrice ?? cached?.price ?? null
+  const eur = d ? d.eurPrice : cached?.price ?? null
   const k = kindOf(s, d?.quoteType ?? cached?.quote.quoteType)
+  const open = position && isOpen(position) ? openLots(position) : []
+  const l = open.length && eur !== null && position?.currency === 'EUR' ? latentResult(open, eur) : null
+  const when = d?.marketTime ? new Date(d.marketTime).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : null
+  const sign = (v: number): string => (v > 0 ? '+' : '')
 
   return (
     <div className="detail">
@@ -195,10 +198,9 @@ export function SecurityDetail({
         <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft size={16} /> Valores</Button>
         <div className="detail-title">
           <h2>{s.name || s.ticker}</h2>
-          <Badge>{s.ticker}</Badge>
-          {s.exchange && <Badge>{s.exchange}</Badge>}
-          {s.isin ? <Badge>{s.isin}</Badge> : <Badge tone="warning">ISIN pendiente</Badge>}
           {k && <Badge tone="info">{SECURITY_KIND_LABEL[k]}</Badge>}
+          {d?.market && <Badge tone="info">{d.market}</Badge>}
+          {s.isin ? <Badge>{s.isin}</Badge> : <Badge tone="warning">ISIN pendiente</Badge>}
           {s.hidden && <Badge>Oculto</Badge>}
         </div>
         <div className="header-actions">
@@ -223,27 +225,17 @@ export function SecurityDetail({
       )}
       {details && !details.ok && <Alert tone="warning">{details.error}</Alert>}
 
-      <div className="stats">
-        <Stat label="Precio" value={eur !== null ? formatMoney(eur, 'EUR') : '—'}
-          hint={d && d.currency !== 'EUR' && d.price !== null ? `${formatMoney(d.price, d.currency)} en ${d.exchange}` : d?.marketTime ? new Date(d.marketTime).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : details ? undefined : 'Cargando…'} />
-        <Stat label="Variación del día" value={<Pct value={d?.changePct ?? cached?.changePct} />}
-          hint={d?.change !== null && d?.change !== undefined ? `${d.change > 0 ? '+' : ''}${formatMoney(d.change, d.currency)}` : undefined} />
-        <Stat label="Rango de 52 semanas" value={d && d.low52 !== null && d.high52 !== null ? `${formatMoney(d.low52, d.currency)} – ${formatMoney(d.high52, d.currency)}` : '—'}
-          hint="Mínimo y máximo de cierre del último año" />
-        <Stat label="Bolsa y divisa" value={d ? `${d.exchange || s.exchange || '—'} · ${d.currency}` : s.exchange || '—'} />
-        {k === 'stock' ? (
-          <>
-            <Stat label="Sector" value={d?.sector ?? '—'} hint={d?.industry ?? undefined} />
-            <Stat label="Capitalización" value={d?.marketCap ? compact(d.marketCap, d.currency) : '—'} />
-          </>
-        ) : (
-          <Stat label="Categoría" value={d?.category ?? '—'} />
-        )}
+      <div className="stats stats-3">
+        <Stat label="Precio" value={eur !== null ? formatMoney(eur, 'EUR') : details ? '—' : <Loader2 size={18} className="spin" />}
+          hint={d ? [d.currency !== 'EUR' && d.price !== null ? `${formatMoney(d.price, d.currency)} en ${d.market}` : `En ${d.market}`, when].filter(Boolean).join(' · ') : details ? undefined : 'Cargando…'} />
+        <Stat label="Variación del día" value={<Pct value={d ? d.changePct : cached?.changePct} />}
+          hint={d?.eurChange != null ? `${sign(d.eurChange)}${formatMoney(d.eurChange, 'EUR')} por acción${l ? ` · ${sign(d.eurChange * openShares(data, s.id))}${formatMoney(d.eurChange * openShares(data, s.id), 'EUR')} en tu posición` : ''}` : undefined} />
         <Stat label="Tu posición" value={<Situation data={data} security={s} />}
-          hint={position ? `Desde el ${formatDate(position.lots.map((l) => l.date).sort()[0])}` : 'Puedes seguir un valor sin tenerlo'} />
+          hint={l ? `Vale ${formatMoney(l.value, 'EUR')} · latente ${sign(l.result)}${formatMoney(l.result, 'EUR')} (${sign(l.pct)}${l.pct.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %)`
+            : position ? `Desde el ${formatDate(position.lots.map((x) => x.date).sort()[0])}` : 'Puedes seguir un valor sin tenerlo'} />
       </div>
 
-      <SecurityChart ticker={s.ticker} />
+      <SecurityChart ticker={details ? d?.symbol ?? s.ticker : null} />
     </div>
   )
 }
@@ -266,7 +258,7 @@ function periodStart(months: number | null): string {
   return d.toISOString().slice(0, 10)
 }
 
-export function SecurityChart({ ticker }: { ticker: string }) {
+export function SecurityChart({ ticker }: { ticker: string | null }) {
   const [period, setPeriod] = useState<Period>('1A')
   const [data, setData] = useState<HistoryResult | null>(null)
   const [hover, setHover] = useState<number | null>(null)
@@ -277,6 +269,7 @@ export function SecurityChart({ ticker }: { ticker: string }) {
   useEffect(() => {
     setData(null)
     setHover(null)
+    if (!ticker) return
     window.trades.getHistory(ticker, periodStart(conf.months), 'EUR', weekly ? '1wk' : '1d').then(setData)
   }, [ticker, period])
 
