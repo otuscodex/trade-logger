@@ -14,6 +14,9 @@
 //   10). Al registrarlo, los lotes anteriores y sus ventas pasan a las acciones nuevas, con el precio
 //   ajustado para que el coste y los ingresos no cambien, como hacen Yahoo y los brókers con el
 //   histórico. Guarda cómo estaban para poder deshacerlo.
+// - Devolución de prima (o de capital): un cobro que no es dividendo. Reduce el coste de adquisición
+//   de las acciones que se tenían ese día, repartido entre sus lotes en proporción a las acciones,
+//   y así aumenta el resultado cuando se venden. Cada lote guarda su parte del importe.
 // - Historial: registro de todo lo que ha pasado (compras, ventas, correcciones y borrados).
 
 export interface Lot {
@@ -63,6 +66,20 @@ export interface Split {
   sales: SplitSaleSnapshot[]
 }
 
+// Parte de una devolución que corresponde a un lote: el importe se reparte entre las acciones que el
+// lote tenía ese día (lo comprado menos lo vendido antes de la fecha).
+export interface CapitalReturnAllocation {
+  lotId: string
+  amount: number
+}
+
+export interface CapitalReturn {
+  id: string
+  date: string // AAAA-MM-DD, día del cobro
+  amount: number // importe cobrado, en euros
+  allocations: CapitalReturnAllocation[]
+}
+
 export interface Position {
   id: string
   ticker: string // símbolo de Yahoo Finance del que se toma el precio
@@ -74,6 +91,7 @@ export interface Position {
   sales: Sale[]
   dividends: Dividend[]
   splits: Split[]
+  capitalReturns: CapitalReturn[]
   createdAt: string
 }
 
@@ -81,6 +99,7 @@ export type HistoryKind =
   | 'buy' | 'sell' | 'edit-lot' | 'delete-lot' | 'undo-sale' | 'edit-position'
   | 'dividend' | 'edit-dividend' | 'delete-dividend'
   | 'split' | 'undo-split'
+  | 'capital-return' | 'delete-capital-return'
 
 export interface HistoryEntry {
   id: string
@@ -92,7 +111,7 @@ export interface HistoryEntry {
   summary: string
 }
 
-export const POSITIONS_SCHEMA_VERSION = 5
+export const POSITIONS_SCHEMA_VERSION = 6
 
 export interface PositionsFile {
   schemaVersion: typeof POSITIONS_SCHEMA_VERSION
@@ -137,6 +156,12 @@ export interface SplitInput {
   date: string
   from: number
   to: number
+}
+
+export interface CapitalReturnInput {
+  positionId: string
+  date: string
+  amount: number
 }
 
 export interface PositionPatch {
@@ -209,6 +234,7 @@ export function isTouched(position: Position, lotId: string): boolean {
 // Lo que queda abierto de un lote. Las comisiones se reparten en proporción a las acciones.
 export interface OpenLot extends Lot {
   originalQuantity: number // acciones compradas; quantity es lo que queda
+  capitalReturned: number // devoluciones de prima que corresponden a lo que queda; restan del coste
 }
 
 export function openLots(position: Position): OpenLot[] {
@@ -222,7 +248,8 @@ export function openLots(position: Position): OpenLot[] {
       quantity: remaining,
       fee: lot.fee * share,
       expectedSellFee: lot.expectedSellFee * share,
-      originalQuantity: lot.quantity
+      originalQuantity: lot.quantity,
+      capitalReturned: capitalReturned(position, lot.id, remaining, null)
     })
   }
   return out
@@ -230,6 +257,61 @@ export function openLots(position: Position): OpenLot[] {
 
 export function lotCost(lot: Lot): number {
   return lot.quantity * lot.price + lot.fee
+}
+
+// Coste de lo que queda abierto de un lote: con su parte de comisión y menos las devoluciones de prima.
+export function openLotCost(lot: OpenLot): number {
+  return lotCost(lot) - lot.capitalReturned
+}
+
+// --- Devoluciones de prima ---
+
+// Acciones que un lote tenía un día: lo comprado menos lo vendido en ventas anteriores a esa fecha.
+export function heldOn(position: Position, lotId: string, date: string): number {
+  const lot = position.lots.find((l) => l.id === lotId)
+  if (!lot) return 0
+  let sold = 0
+  for (const sale of position.sales) {
+    if (sale.date >= date) continue
+    for (const part of sale.parts) if (part.lotId === lotId) sold += part.quantity
+  }
+  return roundQuantity(lot.quantity - sold)
+}
+
+// Lo que restan del coste las devoluciones de prima para `quantity` acciones de un lote que salen en
+// una venta del día `saleDate` (null: las que siguen abiertas). Cada devolución reparte su importe
+// entre las acciones que el lote tenía ese día, y solo cuenta para las que se venden ese día o después.
+export function capitalReturned(position: Position, lotId: string, quantity: number, saleDate: string | null): number {
+  let total = 0
+  for (const cr of position.capitalReturns) {
+    if (saleDate !== null && cr.date > saleDate) continue
+    const alloc = cr.allocations.find((a) => a.lotId === lotId)
+    if (!alloc) continue
+    const held = heldOn(position, lotId, cr.date)
+    if (held > 0) total += (alloc.amount * quantity) / held
+  }
+  return total
+}
+
+// Reparte una devolución entre los lotes que tenían acciones ese día, en proporción a las acciones.
+// Los importes se redondean a céntimos y el último lote se lleva la diferencia.
+export function allocateCapitalReturn(position: Position, date: string, amount: number): CapitalReturnAllocation[] {
+  const held = lotsInFifoOrder(position)
+    .filter((l) => l.date < date)
+    .map((l) => ({ lotId: l.id, shares: heldOn(position, l.id, date) }))
+    .filter((x) => x.shares > 0)
+  const total = held.reduce((t, x) => t + x.shares, 0)
+  if (total <= 0) return []
+  let left = Math.round(amount * 100)
+  return held.map((x, i) => {
+    const cents = i === held.length - 1 ? left : Math.round((amount * 100 * x.shares) / total)
+    left -= cents
+    return { lotId: x.lotId, amount: cents / 100 }
+  })
+}
+
+export function capitalReturnsTotal(position: Position): number {
+  return position.capitalReturns.reduce((t, c) => t + c.amount, 0)
 }
 
 // Coste de adquisición de una parte de un lote: su precio más la parte proporcional de la comisión de compra.
@@ -254,7 +336,7 @@ export function planSale(position: Position, quantity: number): SalePart[] | nul
 export interface SaleResult {
   shares: number
   proceeds: number // ingreso bruto
-  cost: number // coste de compra de las acciones vendidas, con su parte de comisiones
+  cost: number // coste de compra de las acciones vendidas, con su parte de comisiones y menos devoluciones de prima
   fee: number
   result: number // ingreso - coste - comisión de venta
 }
@@ -264,7 +346,7 @@ export function saleResult(position: Position, sale: Sale): SaleResult {
   const proceeds = shares * sale.price
   const cost = sale.parts.reduce((s, part) => {
     const lot = position.lots.find((l) => l.id === part.lotId)
-    return lot ? s + partCost(lot, part.quantity) : s
+    return lot ? s + partCost(lot, part.quantity) - capitalReturned(position, lot.id, part.quantity, sale.date) : s
   }, 0)
   return { shares, proceeds, cost, fee: sale.fee, result: proceeds - cost - sale.fee }
 }
@@ -273,7 +355,7 @@ export interface PositionSummary {
   openShares: number
   openLots: number // lotes con acciones abiertas (enteros o a medias)
   averagePrice: number // precio medio por acción de lo abierto (sin comisiones)
-  openCost: number // coste de lo abierto, con su parte de comisiones de compra
+  openCost: number // coste de lo abierto, con su parte de comisiones de compra y menos devoluciones de prima
   expectedSellFees: number // comisiones de venta previstas de lo abierto, en proporción
   realized: number // resultado de todas las ventas
 }
@@ -285,7 +367,7 @@ export function summarize(position: Position): PositionSummary {
     openShares,
     openLots: open.length,
     averagePrice: openShares ? open.reduce((s, l) => s + l.quantity * l.price, 0) / openShares : 0,
-    openCost: open.reduce((s, l) => s + lotCost(l), 0),
+    openCost: open.reduce((s, l) => s + openLotCost(l), 0),
     expectedSellFees: open.reduce((s, l) => s + l.expectedSellFee, 0),
     realized: position.sales.reduce((s, sale) => s + saleResult(position, sale).result, 0)
   }
@@ -354,7 +436,7 @@ export function dividendsTotal(position: Position): number {
 // compra − comisiones de venta previstas (todo en proporción a lo que queda).
 export function latentResult(lots: OpenLot[], price: number): { value: number; cost: number; result: number; pct: number } {
   const shares = lots.reduce((s, l) => s + l.quantity, 0)
-  const cost = lots.reduce((s, l) => s + lotCost(l), 0)
+  const cost = lots.reduce((s, l) => s + openLotCost(l), 0)
   const fees = lots.reduce((s, l) => s + l.expectedSellFee, 0)
   const value = shares * price
   const result = value - cost - fees
@@ -398,13 +480,25 @@ export function lastSale(position: Position): Sale | undefined {
 // datos; la forma final se comprueba después, en el proceso principal.
 
 // Formato 2 (0.1.25-0.1.26): las posiciones no tenían ISIN.
-// Formato 4 (0.1.29-0.1.31): sin splits.
-type PositionV4 = Omit<Position, 'splits'>
-export interface PositionsFileV4 { schemaVersion: 4; positions: PositionV4[]; history: HistoryEntry[] }
+// Formato 5 (0.1.32): sin devoluciones de prima.
+type PositionV5 = Omit<Position, 'capitalReturns'>
+export interface PositionsFileV5 { schemaVersion: 5; positions: PositionV5[]; history: HistoryEntry[] }
 
-export function migratePositionsV4(old: PositionsFileV4): PositionsFile {
+export function migratePositionsV5(old: PositionsFileV5): PositionsFile {
   return {
     schemaVersion: POSITIONS_SCHEMA_VERSION,
+    history: old.history ?? [],
+    positions: old.positions.map((p) => ({ ...p, capitalReturns: [] }))
+  }
+}
+
+// Formato 4 (0.1.29-0.1.31): sin splits.
+type PositionV4 = Omit<PositionV5, 'splits'>
+export interface PositionsFileV4 { schemaVersion: 4; positions: PositionV4[]; history: HistoryEntry[] }
+
+export function migratePositionsV4(old: PositionsFileV4): PositionsFileV5 {
+  return {
+    schemaVersion: 5,
     history: old.history ?? [],
     positions: old.positions.map((p) => ({ ...p, splits: [] }))
   }

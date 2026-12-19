@@ -79,6 +79,7 @@ export default function TaxView({ positions }: { positions: Position[] }) {
                     <div key={i}>
                       {formatDate(l.date)} × {formatQuantity(l.quantity)}
                       {l.quantity !== l.lotQuantity && <span className="muted"> de {formatQuantity(l.lotQuantity)}</span>}
+                      {l.capitalReturned > 0.005 && <span className="muted"> (− {eur(l.capitalReturned)} de devolución de prima)</span>}
                     </div>
                   ))}</td>
                   <td className="num" title={s.currency !== 'EUR' ? `Tipo BCE de la venta: ${s.eurRate ?? '—'}` : undefined}>{eur(s.transmissionEur)}</td>
@@ -106,7 +107,7 @@ export default function TaxView({ positions }: { positions: Position[] }) {
         )}
         <p className="muted small table-note">
           En euros con el tipo de referencia del BCE de cada compra y de cada venta. Las comisiones restan del valor de transmisión
-          y suman al de adquisición. Es una ayuda para preparar la declaración: revísalo antes de usarlo.
+          y suman al de adquisición; las devoluciones de prima restan del de adquisición. Es una ayuda para preparar la declaración: revísalo antes de usarlo.
         </p>
       </Card>
 

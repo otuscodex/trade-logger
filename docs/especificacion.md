@@ -2,7 +2,7 @@
 
 Foto técnica actual de la aplicación. Se actualiza con cada cambio que se fusiona.
 
-**Versión descrita:** 0.1.32
+**Versión descrita:** 0.1.33
 
 ## Qué es
 
@@ -19,8 +19,9 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
 | Dividendo | Cada cobro de una posición, abierta o ya vendida: fecha, bruto, retención en origen, retención española y neto. Si solo se conoce el neto, el bruto queda pendiente. |
+| Devolución de prima | Cobro que no es dividendo (devolución de prima de emisión o de capital): fecha e importe. No es rendimiento: reduce el coste de adquisición de las acciones que se tenían ese día. |
 | Split | Cambio en el número de acciones de un valor sin cambiar lo invertido: un split 10 por 1 convierte cada acción en 10; un contrasplit 1 por 10, cada 10 en 1. Se guarda la fecha (primer día con las acciones nuevas) y la proporción. |
-| Historial | Registro de cada compra, venta, dividendo, split, corrección, borrado y operación deshecha. |
+| Historial | Registro de cada compra, venta, dividendo, devolución de prima, split, corrección, borrado y operación deshecha. |
 
 ## Reglas de negocio
 
@@ -58,6 +59,17 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
   split; un contrasplit que deje alguna cantidad por debajo de 0,000001 se rechaza. Se puede
   deshacer el último split, que devuelve cantidades y precios exactos (se guardan los originales),
   si no hay ventas posteriores y sus lotes no se han corregido después.
+- Devoluciones de prima: el importe (a céntimos) se reparte entre los lotes comprados antes de la
+  fecha, en proporción a las acciones que cada uno tenía ese día (lo comprado menos lo vendido en
+  ventas anteriores); el último lote se lleva la diferencia de redondeo. Cada acción de esos lotes
+  que se venda ese día o después, o que siga abierta, resta su parte del coste de adquisición: sube
+  el resultado de la venta y el latente, y baja el coste abierto. No es dividendo ni cuenta en
+  «Dividendos», pero sí en el retorno total, a través del realizado y el latente; lo invertido no
+  cambia. Reglas: solo en posiciones en euros; tiene que haber acciones ese día; no puede dejar
+  negativo el coste por acción de ningún lote (lo que supere el coste sería rendimiento: se registra
+  como dividendo); después no se puede registrar una compra o venta anterior, ni deshacer una venta
+  anterior, ni corregir o borrar un lote que tenga parte de ella. Se puede borrar, y entonces todo
+  vuelve a su coste de compra, también en ventas ya hechas.
 - Fechas nunca futuras; comisiones ≥ 0.
 - Comisión por defecto (Ajustes): la comisión por orden del bróker, en euros. Se propone en cada
   compra (comisión de compra y de venta prevista) y en cada venta, y se puede cambiar en cada una.
@@ -82,8 +94,8 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 2. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
    precio medio, precio actual, coste, valor, resultado latente, realizado, dividendos y retorno
    total); detalle con gráfico de evolución,
-   lotes, ventas y dividendos (registrar, corregir y borrar) y splits (registrar y deshacer el
-   último).
+   lotes, ventas y dividendos (registrar, corregir y borrar), devoluciones de prima (registrar,
+   con el reparto por lotes antes de guardar, y borrar) y splits (registrar y deshacer el último).
 3. **Historial.**
 4. **Informe fiscal:** por año, cada venta con sus lotes FIFO, valor de transmisión, de adquisición
    y resultado en euros; totales de ganancias, pérdidas y saldo neto; cada dividendo con bruto,
@@ -124,7 +136,8 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 - Valor de transmisión = acciones × precio de venta − comisión de venta, en euros al tipo BCE de la venta.
 - Valor de adquisición = Σ (acciones × precio + parte proporcional de la comisión de compra) de cada
   parte de lote vendida, cada una al tipo BCE de su fecha de compra. Euros = importe / tipo BCE. Si
-  un lote se vende en varias ventas, cada una se lleva su parte de la comisión de compra.
+  un lote se vende en varias ventas, cada una se lleva su parte de la comisión de compra. Las
+  devoluciones de prima anteriores o del mismo día restan su parte, y se muestran junto a cada lote.
 - Resultado = transmisión − adquisición, redondeado a céntimos por venta.
 - Aviso por la regla de los dos meses (art. 33.5.f LIRPF): pérdida con compras del mismo valor en
   los dos meses anteriores o posteriores a la venta, sin contar los lotes de los que sale la venta. Solo avisa.
@@ -141,7 +154,7 @@ Calculado en `src/shared/tax.ts` (lo usan la interfaz y la exportación):
 
 ## Exportar y copia de seguridad
 
-- **CSV de operaciones:** una fila por compra (lote), por venta, por dividendo y por split, en formato de Excel en
+- **CSV de operaciones:** una fila por compra (lote), por venta, por dividendo, por devolución de prima y por split, en formato de Excel en
   español (`;`, coma decimal, BOM UTF-8). Solo para consultar; no se puede importar.
 - **Copia de seguridad:** un único JSON (`trade-logger-backup`, versión 1) con las posiciones y los
   ajustes. No incluye la clave de Claude ni la caché de precios. Formato en
@@ -164,12 +177,13 @@ modo oscuro.
 - Texto libre en lenguaje natural. La app no tiene dictado: cómo llega el texto (teclado, un
   dictado propio del usuario…) es cosa de cada uno.
 - Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
-- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_split`, `propose_edit_lot`,
+- Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_capital_return`, `propose_split`, `propose_edit_lot`,
   `propose_delete_lot`, `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
 - `propose_dividend` lleva bruto, retenciones y neto; si el usuario solo dice lo cobrado, es el neto
   y el bruto queda vacío (el modelo no lo calcula).
+- `propose_capital_return` lleva la fecha y el importe de una devolución de prima o de capital.
 - `propose_split` lleva la fecha y la proporción como acciones antiguas (`from`) y nuevas (`to`):
-  10 por 1 es 1 → 10; contrasplit 1 por 10 es 10 → 1. El contexto incluye los splits de cada posición.
+  10 por 1 es 1 → 10; contrasplit 1 por 10 es 10 → 1. El contexto incluye los splits y las devoluciones de prima de cada posición.
 - La propuesta se valida contra los datos y abre el formulario correspondiente. Nada se guarda sin
   confirmación.
 - Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.

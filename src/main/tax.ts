@@ -15,8 +15,10 @@ const num = (n: number | null, digits = 2): string =>
 const dmy = (iso: string): string => iso.split('-').reverse().join('/')
 const qty = (n: number): string => n.toLocaleString('es-ES', { maximumFractionDigits: 6, useGrouping: false })
 // «12/03/2026 × 0,5 de 2» si se vende solo parte del lote; «12/03/2026 × 2» si se vende entero.
-const part = (l: { date: string; quantity: number; lotQuantity: number }): string =>
-  `${dmy(l.date)} × ${qty(l.quantity)}${l.quantity !== l.lotQuantity ? ` de ${qty(l.lotQuantity)}` : ''}`
+// Si el lote tuvo devoluciones de prima, se añade lo que restan del coste.
+const part = (l: { date: string; quantity: number; lotQuantity: number; capitalReturned: number }): string =>
+  `${dmy(l.date)} × ${qty(l.quantity)}${l.quantity !== l.lotQuantity ? ` de ${qty(l.lotQuantity)}` : ''}` +
+  (l.capitalReturned > 0.005 ? ` (− ${eur(l.capitalReturned)} de devolución de prima)` : '')
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 
@@ -114,7 +116,7 @@ function toHtml(r: TaxReport): string {
     ${r.dividendTotals.byCountry.length ? `<table class="totals bycountry"><tr><td><b>Por país</b></td><td class="n">Bruto</td><td class="n">Ret. origen</td></tr>${r.dividendTotals.byCountry.map((c) => `<tr><td>${esc(countryName(c.country))}</td><td class="n">${eur(c.gross)}</td><td class="n">${eur(c.withholdingOrigin)}</td></tr>`).join('')}</table>` : ''}
     ${r.dividendTotals.pending ? `<p class="note">⚠ ${r.dividendTotals.pending} dividendo(s) sin bruto o en otra divisa no están sumados en los totales.</p>` : ''}
     <p class="note">El país es el del ISIN; en ADR y certificados similares puede no ser el que aplicó la retención. La app no calcula el impuesto ni el límite de la deducción por doble imposición.</p>
-    <p class="note">Importes en euros con el tipo de referencia del BCE de la fecha de cada compra y de cada venta. Comisiones incluidas: restan del valor de transmisión y suman al de adquisición. Los lotes se asignan en orden FIFO. Este informe es una ayuda para preparar la declaración; revísalo antes de usarlo.</p>
+    <p class="note">Importes en euros con el tipo de referencia del BCE de la fecha de cada compra y de cada venta. Comisiones incluidas: restan del valor de transmisión y suman al de adquisición. Las devoluciones de prima restan del valor de adquisición de las acciones que había al cobrarlas. Los lotes se asignan en orden FIFO. Este informe es una ayuda para preparar la declaración; revísalo antes de usarlo.</p>
   </body></html>`
 }
 

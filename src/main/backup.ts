@@ -12,7 +12,7 @@ const dmy = (iso: string): string => iso.split('-').reverse().join('/')
 const num = (n: number | null): string =>
   n === null ? '' : n.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 6, useGrouping: false })
 
-// Un CSV con una fila por compra (lote), venta, dividendo y split, para abrir en Excel en español.
+// Un CSV con una fila por compra (lote), venta, dividendo, devolución de prima y split, para abrir en Excel en español.
 // En las compras, cuántas acciones se han vendido y cuántas quedan; en las ventas, de qué lotes salen.
 function toCsv(data: PositionsFile): string {
   const cell = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
@@ -41,6 +41,10 @@ function toCsv(data: PositionsFile): string {
       rows.push(['Dividendo', dmy(d.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
         '', '', '', '', '', '', num(d.gross), d.gross === null ? '' : num(d.withholdingOrigin),
         d.gross === null ? '' : num(d.withholdingSpain), num(d.net)])
+    }
+    for (const c of p.capitalReturns) {
+      rows.push(['Devolución de prima', dmy(c.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
+        '', '', '', '', '', '', '', '', '', num(c.amount), ''])
     }
     for (const sp of p.splits) {
       rows.push(['Split', dmy(sp.date), p.ticker, p.name, p.isin ?? '', p.exchange, p.currency, '', '', '',
