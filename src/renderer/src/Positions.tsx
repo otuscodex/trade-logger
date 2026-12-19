@@ -16,6 +16,9 @@ import {
   saleResult,
   summarize,
   dividendsTotal,
+  latentResult,
+  totalReturn,
+  type TotalReturn,
   type BuyInput,
   type Dividend,
   type DividendInput,
@@ -355,6 +358,16 @@ function Pnl({ value, currency }: { value: number; currency: string }) {
   return <span className={value > 0 ? 'pnl-up' : 'pnl-down'}>{value > 0 ? '+' : ''}{formatMoney(value, currency)}</span>
 }
 
+// Retorno total: importe y porcentaje sobre lo invertido. Sin precio, se marca como incompleto.
+function TotalCell({ t, currency }: { t: TotalReturn; currency: string }) {
+  return (
+    <div className="stack" title={t.complete ? undefined : 'Sin precio actual: no incluye lo que queda abierto'}>
+      <Pnl value={t.total} currency={currency} />
+      {t.complete ? <Pct value={t.pct} /> : <span className="muted small">sin latente</span>}
+    </div>
+  )
+}
+
 function Pct({ value }: { value: number | null }) {
   if (value === null || !Number.isFinite(value)) return null
   return <span className={`pct ${value >= 0 ? 'pnl-up' : 'pnl-down'}`}>{value > 0 ? '+' : ''}{value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %</span>
@@ -371,14 +384,7 @@ function quoteFor(prices: PricesState, p: Position): PriceQuote | null {
 }
 
 // Valor actual y resultado latente de unos lotes abiertos, descontando comisiones de compra y de venta previstas.
-function latent(lots: Lot[], price: number): { value: number; cost: number; result: number; pct: number } {
-  const shares = lots.reduce((s, l) => s + l.quantity, 0)
-  const cost = lots.reduce((s, l) => s + lotCost(l), 0)
-  const fees = lots.reduce((s, l) => s + l.expectedSellFee, 0)
-  const value = shares * price
-  const result = value - cost - fees
-  return { value, cost, result, pct: cost > 0 ? (result / cost) * 100 : 0 }
-}
+const latent = latentResult
 
 function timeAgo(iso: string | null): string {
   if (!iso) return ''
@@ -491,7 +497,7 @@ function PositionList({
         .filter((p) => showClosed || isOpen(p))
         .map((p) => {
           const q = quoteFor(prices, p)
-          return { p, s: summarize(p), q, l: q ? latent(openLots(p), q.price) : null }
+          return { p, s: summarize(p), q, l: q ? latent(openLots(p), q.price) : null, t: totalReturn(p, q ? q.price : null) }
         })
         .sort((a, b) => a.p.ticker.localeCompare(b.p.ticker)),
     [positions, showClosed, prices]
@@ -526,7 +532,6 @@ function PositionList({
           <thead>
             <tr>
               <th>Valor</th>
-              <th>Bolsa</th>
               <th className="num">Lotes</th>
               <th className="num">Acciones</th>
               <th className="num">Precio medio</th>
@@ -535,17 +540,18 @@ function PositionList({
               <th className="num">Valor actual</th>
               <th className="num">Resultado latente</th>
               <th className="num">Realizado</th>
+              <th className="num">Dividendos</th>
+              <th className="num">Retorno total</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ p, s, q, l }) => (
+            {rows.map(({ p, s, q, l, t }) => (
               <tr key={p.id} className="clickable" onClick={() => onOpen(p.id)}>
                 <td>
                   <div className="ticker">{p.ticker}</div>
                   {p.name && <div className="muted small">{p.name}</div>}
-                  {p.isin && <div className="muted small">{p.isin}</div>}
+                  <div className="muted small">{[p.isin, p.exchange].filter(Boolean).join(' · ')}{p.currency !== 'EUR' && <> <Badge>{p.currency}</Badge></>}</div>
                 </td>
-                <td><span className="muted">{p.exchange || '—'}</span>{p.currency !== 'EUR' && <> <Badge>{p.currency}</Badge></>}</td>
                 <td className="num">{s.openLots > 0 ? s.openLots : <Badge>Cerrada</Badge>}</td>
                 <td className="num">{s.openShares > 0 ? formatQuantity(s.openShares) : '—'}</td>
                 <td className="num">{s.openShares > 0 ? formatMoney(s.averagePrice, p.currency) : '—'}</td>
@@ -558,6 +564,8 @@ function PositionList({
                   ) : '—'}
                 </td>
                 <td className="num">{p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}</td>
+                <td className="num">{p.dividends.length ? <Pnl value={t.dividends} currency={p.currency} /> : '—'}</td>
+                <td className="num"><TotalCell t={t} currency={p.currency} /></td>
               </tr>
             ))}
           </tbody>
@@ -565,6 +573,7 @@ function PositionList({
       )}
       <p className="muted small table-note">
         Precios de Yahoo Finance con unos 15 minutos de retraso. El resultado latente descuenta las comisiones de compra y las de venta previstas.
+        El retorno total suma realizado, dividendos brutos y latente; el porcentaje es sobre lo invertido en todas las compras.
       </p>
     </Card>
   )
@@ -628,6 +637,13 @@ function PositionDetail({
           hint={`Con comisiones de compra. Venta prevista: ${formatMoney(s.expectedSellFees, p.currency)}`} />
         <Stat label="Resultado realizado" value={p.sales.length ? <Pnl value={s.realized} currency={p.currency} /> : '—'}
           hint="Ventas menos coste y comisiones" />
+        {(() => {
+          const t = totalReturn(p, q ? q.price : null)
+          return (
+            <Stat label="Retorno total" value={<Pnl value={t.total} currency={p.currency} />}
+              hint={`Realizado + dividendos + latente${t.complete ? '' : ' (sin precio: falta el latente)'} · ${t.pct !== null && t.complete ? `${t.pct >= 0 ? '+' : ''}${t.pct.toLocaleString('es-ES', { maximumFractionDigits: 2 })} % sobre ` : ''}${formatMoney(t.invested, p.currency)} invertidos`} />
+          )
+        })()}
         <Stat label="Dividendos" value={p.dividends.length ? <Pnl value={dividendsTotal(p)} currency={p.currency} /> : '—'}
           hint={p.dividends.some((d) => d.gross === null) ? 'Brutos; los que no tienen bruto cuentan por el neto' : 'Brutos, sin restar retenciones'} />
       </div>

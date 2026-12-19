@@ -452,3 +452,24 @@ operaciones añade una fila por dividendo y columnas de bruto, retenciones y net
 `propose_dividend`. Probado con datos inventados y un `electron` simulado: validación, neto
 calculado, dividendos tras vender, corrección, borrado y conversión 3 → 4.
 
+## 2026-12-19 · Retorno total por posición (0.1.30)
+
+**Qué.** La lista y el detalle muestran el retorno total de cada posición: realizado + dividendos +
+latente, en euros y en porcentaje. La lista añade las columnas «Dividendos» y «Retorno total» (la
+bolsa pasa a la celda del valor).
+
+**Por qué.** El propietario quiere ver lo que le ha dado cada inversión, dividendos incluidos, sin una
+vista de patrimonio de toda la cartera.
+
+**Decisiones.**
+- Porcentaje sobre lo invertido: el coste de todas las compras con sus comisiones, también las ya
+  vendidas. En una posición que se ha cerrado y reabierto varias veces es una medida simple, no una
+  rentabilidad anualizada.
+- Los dividendos cuentan por el bruto (o el neto si falta), como se acordó.
+- Sin precio, el retorno no incluye lo abierto y se marca «sin latente»; una posición cerrada no lo
+  necesita.
+
+**Cómo.** `totalReturn` y `latentResult` en `src/shared/positions.ts` (el cálculo del latente se
+movió ahí desde la interfaz). Sin cambios en los datos guardados. Probado con datos inventados:
+realizado, latente, dividendos, porcentaje y posición cerrada sin precio, calculados a mano.
+

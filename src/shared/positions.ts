@@ -274,6 +274,40 @@ export function dividendsTotal(position: Position): number {
   return position.dividends.reduce((s, d) => s + dividendIncome(d), 0)
 }
 
+// Resultado latente de unos lotes abiertos a un precio: valor actual − coste con comisiones de
+// compra − comisiones de venta previstas (todo en proporción a lo que queda).
+export function latentResult(lots: OpenLot[], price: number): { value: number; cost: number; result: number; pct: number } {
+  const shares = lots.reduce((s, l) => s + l.quantity, 0)
+  const cost = lots.reduce((s, l) => s + lotCost(l), 0)
+  const fees = lots.reduce((s, l) => s + l.expectedSellFee, 0)
+  const value = shares * price
+  const result = value - cost - fees
+  return { value, cost, result, pct: cost > 0 ? (result / cost) * 100 : 0 }
+}
+
+// Retorno total de una posición: realizado + dividendos + latente. El porcentaje es sobre lo
+// invertido, que es el coste de todas las compras con sus comisiones (también las ya vendidas).
+// Sin precio, lo abierto no suma y el retorno queda incompleto.
+export interface TotalReturn {
+  realized: number
+  dividends: number
+  latent: number | null // null si hay acciones abiertas y no hay precio
+  total: number
+  invested: number
+  pct: number | null
+  complete: boolean
+}
+
+export function totalReturn(position: Position, price: number | null): TotalReturn {
+  const open = openLots(position)
+  const s = summarize(position)
+  const dividends = dividendsTotal(position)
+  const latent = open.length === 0 ? 0 : price !== null ? latentResult(open, price).result : null
+  const total = s.realized + dividends + (latent ?? 0)
+  const invested = position.lots.reduce((t, l) => t + lotCost(l), 0)
+  return { realized: s.realized, dividends, latent, total, invested, pct: invested > 0 ? (total / invested) * 100 : null, complete: latent !== null }
+}
+
 export function isOpen(position: Position): boolean {
   return openLots(position).length > 0
 }

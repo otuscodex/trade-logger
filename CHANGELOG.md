@@ -9,6 +9,9 @@ Ya disponible en Trade Logger Beta.
 - **Todo en euros.** Las compras se anotan en euros, como te las cobra el bróker, aunque el valor
   cotice en dólares. El precio actual y el gráfico se pasan a euros solos. Tus posiciones antiguas
   en otra divisa siguen igual.
+- **Retorno total.** Cada posición muestra lo que te ha dado en total: lo ganado al vender, los
+  dividendos y lo que va ganando lo que te queda, con el porcentaje sobre lo invertido. También en
+  las posiciones ya cerradas.
 - **Dividendos.** Registra cada cobro con su bruto y sus retenciones (en origen y española); el
   neto se calcula solo. Si solo sabes lo que cobraste, apúntalo y completa el bruto más adelante.
   Funciona también en posiciones ya vendidas y con el intérprete («NVIDIA me ha pagado 1,18 €»).
