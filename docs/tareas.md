@@ -32,7 +32,13 @@ en euros) y usar la app para la declaración. En este orden:
    y neto. La app da los datos, no calcula impuestos.
 6. **Splits y contrasplits.** El usuario indica la fecha y la proporción (por ejemplo, 10 por 1) y la
    app ajusta acciones y precio de los lotes abiertos sin cambiar su coste.
-7. **Importar el histórico desde un Excel con Claude.** El proceso principal lee el `.xlsx` y envía
+7. **Devoluciones de prima o de capital.** En una posición, el usuario registra un cobro que no es
+   dividendo (fecha e importe). No cuenta como rendimiento del capital: reduce el coste de
+   adquisición de las acciones que había ese día, repartido entre sus lotes abiertos en proporción a
+   las acciones, y así aumenta la ganancia (o reduce la pérdida) cuando se vendan. Se puede registrar a
+   mano o con el intérprete en lenguaje natural («devolución de prima de 3 € en Hamborner»), que lo
+   propone y abre el formulario para confirmar.
+8. **Importar el histórico desde un Excel con Claude.** El proceso principal lee el `.xlsx` y envía
    sus filas a Claude, que devuelve cada movimiento clasificado (compra, venta, dividendo o ignorar)
    con fecha, ISIN, acciones e importe neto. Claude no calcula: la app deduce precio y comisión,
    reconstruye el FIFO y comprueba que las acciones finales de cada ISIN cuadran con el extracto.
@@ -43,8 +49,6 @@ en euros) y usar la app para la declaración. En este orden:
 
 ## Ideas para más adelante
 
-- **Devoluciones de prima o de capital** (por aclarar): pagos que no son dividendos y reducen el
-  coste de adquisición.
 - Importar directamente capturas o PDFs del bróker con Claude.
 - **Versionado del modelo de datos** (por definir): una política general para numerar los cambios
   del modelo y migrar los datos. Ya existe la primera conversión (`positions.json` 1 → 2, en la

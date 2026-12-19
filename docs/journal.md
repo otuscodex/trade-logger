@@ -374,5 +374,5 @@ reconstruirlo. Se acuerda:
 - La app da los datos para la declaración, pero no calcula impuestos. El rendimiento usa los
   dividendos brutos; las retenciones se anotan aparte.
 - Comisión por defecto configurable, dividendos, retorno total por posición, dividendos en el
-  informe fiscal, splits e importación del Excel con Claude, como propuestas en ese orden.
-- Las devoluciones de prima quedan como idea por aclarar.
+  informe fiscal, splits, devoluciones de prima (a mano o con el intérprete) e importación del Excel
+  con Claude, como propuestas en ese orden.
