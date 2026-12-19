@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, LineChart, Loader2, Pencil, Plus, Search, ShoppingCart, Trash2, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, LineChart, Loader2, Pencil, Plus, Search, ShoppingCart, Sparkles, Trash2, TriangleAlert, Wallet } from 'lucide-react'
 import {
   canDeleteSecurity,
   canHideSecurity,
@@ -450,7 +450,7 @@ function Found({ quote }: { quote: PriceQuote }) {
 }
 
 // Opciones de una búsqueda por nombre: cada valor con su ISIN (comprobado o no) y sus bolsas.
-function NameOptions({ options, note, onPick }: { options: SecurityOption[]; note: string | null; onPick: (o: SecurityOption, l: SecurityListing) => void }) {
+function NameOptions({ options, note, onPick, onShowAll }: { options: SecurityOption[]; note: string | null; onPick: (o: SecurityOption, l: SecurityListing) => void; onShowAll?: () => void }) {
   return (
     <div className="matches span-2">
       <div className="muted small">
@@ -477,15 +477,24 @@ function NameOptions({ options, note, onPick }: { options: SecurityOption[]; not
           </li>
         ))}
       </ul>
+      {onShowAll && <button type="button" className="link small" onClick={onShowAll}>No es este: ver todas las opciones</button>}
     </div>
   )
 }
 
+// Si el intérprete pide un valor y solo hay uno con el ISIN comprobado, está claro: se ofrece solo
+// ese, en su bolsa recomendada, para confirmarlo con un clic.
+function clearChoice(options: SecurityOption[]): SecurityOption | null {
+  const verified = options.filter((o) => o.verified)
+  return verified.length === 1 ? { ...verified[0], listings: verified[0].listings.slice(0, 1) } : null
+}
+
 export function AddSecurityDialog({
-  error, initialQuery, onClose, onSubmit
+  error, initialQuery, fromAssistant, onClose, onSubmit
 }: {
   error: string | null
   initialQuery?: string // al venir del intérprete: se busca al abrir
+  fromAssistant?: boolean
   onClose: () => void
   onSubmit: (input: SecurityInput) => Promise<void>
 }) {
@@ -493,6 +502,7 @@ export function AddSecurityDialog({
   const [options, setOptions] = useState<SecurityOption[] | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [searching, setSearching] = useState(false)
+  const [showAll, setShowAll] = useState(!fromAssistant)
   const [isin, setIsin] = useState('')
   const [name, setName] = useState('')
   const [exchange, setExchange] = useState('')
@@ -515,6 +525,7 @@ export function AddSecurityDialog({
     setLocal(null)
     setOptions(null)
     picker.setMatches(null)
+    if (text !== initialQuery) setShowAll(true)
     if (isValidIsin(q)) {
       setIsin(normalizeIsin(q))
       return picker.search(normalizeIsin(q))
@@ -574,6 +585,7 @@ export function AddSecurityDialog({
           </>
         }
       >
+        {fromAssistant && <div className="assistant-note"><Sparkles size={14} /> Propuesta del intérprete: elige el valor y revisa los datos antes de añadirlo.</div>}
         {message && <Alert>{message}</Alert>}
         <div className="form-grid">
           <div className="span-2">
@@ -595,7 +607,12 @@ export function AddSecurityDialog({
             </Field>
           </div>
           {searching && <div className="muted small span-2"><Loader2 size={14} className="spin" /> Buscando y comprobando el ISIN…</div>}
-          {options && <NameOptions options={options} note={note} onPick={pickListing} />}
+          {options && (() => {
+            const clear = showAll ? null : clearChoice(options)
+            return clear
+              ? <NameOptions options={[clear]} note={null} onPick={pickListing} onShowAll={options.length > 1 || options[0].listings.length > 1 ? () => setShowAll(true) : undefined} />
+              : <NameOptions options={options} note={note} onPick={pickListing} />
+          })()}
           {picker.matches && <Matches matches={picker.matches} onPick={pick} />}
           {picker.found && <Found quote={picker.found} />}
           <Field label="ISIN" hint="El código de 12 caracteres que identifica el valor en el bróker.">

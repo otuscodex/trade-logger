@@ -10,16 +10,7 @@ Ninguna por ahora.
 
 ## Propuestas
 
-**Valores en seguimiento.** Una pantalla nueva, «Valores», con lo que cotiza en bolsa y se puede
-comprar en el bróker del propietario: acciones, ETF y ETC. Quedan fuera las criptomonedas, los bonos
-y los fondos (el modelo debe poder ampliarse más adelante). Cada valor se identifica por su
-**ISIN**, que pasa a ser obligatorio, y tiene un ticker de Yahoo en euros (por ejemplo, Xetra o
-Tradegate) del que sale el precio. Los pasos 1 (pantalla de Valores y migración, 0.1.36) y 2 (búsqueda por
-nombre, 0.1.37) ya están hechos. Queda:
-
-3. **Intérprete.** Reconoce frases como «añade Tesla como valor» (herramienta nueva, por ejemplo
-   `propose_add_security`), lleva a la pantalla de Valores y muestra las opciones encontradas. Se
-   confirma siempre: si está clarísimo, una sola opción para pulsar; si no, las que más se parecen.
+Ninguna por ahora.
 
 ## Ideas para más adelante
 

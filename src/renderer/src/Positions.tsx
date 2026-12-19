@@ -70,7 +70,7 @@ type LotInitial = { date?: string; quantity?: number; price?: number; fee?: numb
 
 type DialogState =
   | { kind: 'buy'; position?: Position; security?: Security; initial?: BuyInitial; fromAssistant?: boolean }
-  | { kind: 'add-security' }
+  | { kind: 'add-security'; initialQuery?: string; fromAssistant?: boolean }
   | { kind: 'edit-security'; security: Security }
   | { kind: 'dividend'; position: Position; dividend?: Dividend; initial?: DividendInitial; fromAssistant?: boolean }
   | { kind: 'sell'; position: Position; initial?: SellInitial; fromAssistant?: boolean }
@@ -195,6 +195,12 @@ export default function Positions({ onHome }: { onHome: () => void }) {
             action: () => api.deleteLot(p.id, lot.id)
           })
         }
+        break
+      }
+      case 'add-security': {
+        // Lleva a Valores y abre «Añadir valor» con la búsqueda hecha: siempre se confirma.
+        setView({ kind: 'securities' })
+        setDialog({ kind: 'add-security', initialQuery: proposal.query, fromAssistant: true })
         break
       }
       case 'undo-sale': {
@@ -424,6 +430,8 @@ export default function Positions({ onHome }: { onHome: () => void }) {
       {dialog?.kind === 'add-security' && (
         <AddSecurityDialog
           error={error}
+          initialQuery={dialog.initialQuery}
+          fromAssistant={dialog.fromAssistant}
           onClose={close}
           onSubmit={async (input) => {
             const result = await api.addSecurity(input)
@@ -599,7 +607,7 @@ function AssistantBar({ onProposal, onOpenSettings }: { onProposal: (p: Proposal
         {busy ? <Loader2 size={16} className="spin" /> : null} {busy ? 'Interpretando…' : 'Interpretar'}
       </Button>
       <p className="assistant-hint muted small">
-        Escribe en lenguaje natural lo que has hecho. Siempre podrás revisar antes de guardar.
+        Escribe en lenguaje natural lo que has hecho, o pide seguir un valor («añade Tesla como valor»). Siempre podrás revisar antes de guardar.
       </p>
       {message && (
         <div className="assistant-message">

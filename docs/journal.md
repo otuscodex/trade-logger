@@ -664,3 +664,21 @@ Segundo paso de la propuesta de valores. «Añadir valor» busca por ISIN o por 
 `SecurityListing` en `src/shared/prices.ts` y el diálogo «Añadir valor» en
 `src/renderer/src/Securities.tsx`. Probado con Yahoo y Claude simulados (agrupación, comprobación,
 ISIN que no cuadra y sin clave) y la interfaz en el navegador con datos simulados.
+
+## 2026-12-19 · Añadir valores con el intérprete (0.1.38)
+
+Tercer y último paso de la propuesta de valores.
+
+**Decisiones.**
+- Herramienta nueva `propose_add_security` con un solo campo, `query`: el ISIN si el usuario lo da o
+  el nombre del valor tal como se buscaría en Yahoo. La búsqueda y la comprobación del ISIN son las
+  de «Añadir valor» (0.1.37), sin lógica aparte.
+- Se confirma siempre, como acordó el propietario: si hay un único valor con el ISIN comprobado se
+  ofrece solo ese, en su bolsa recomendada, para pulsarlo; si no, todas las opciones. Un enlace
+  permite ver todas aunque esté claro.
+- El contexto que recibe Claude añade los valores en seguimiento (ticker, nombre e ISIN), para
+  rechazar los que ya se siguen. Criptomonedas, bonos y fondos se rechazan.
+
+**Cómo.** `src/main/assistant.ts` (herramienta y reglas), propuesta `add-security` en
+`src/shared/assistant.ts`, y el diálogo «Añadir valor» acepta una búsqueda inicial y el modo de
+opción única. Probado en el navegador con el intérprete simulado.

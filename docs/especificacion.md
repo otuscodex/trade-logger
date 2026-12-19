@@ -199,7 +199,13 @@ modo oscuro.
   dictado propio del usuario…) es cosa de cada uno.
 - Modelo `claude-opus-5-5`, esfuerzo `low`, respaldo de servidor `fallbacks: "default"`.
 - Herramientas estrictas: `propose_buy`, `propose_sell`, `propose_dividend`, `propose_capital_return`, `propose_split`, `propose_edit_lot`,
-  `propose_delete_lot`, `propose_undo_last_sale`, `reject_request`. Una herramienta por respuesta.
+  `propose_delete_lot`, `propose_undo_last_sale`, `propose_add_security`, `reject_request`. Una herramienta por respuesta.
+- `propose_add_security` («añade Tesla como valor», «quiero seguir el MSCI World») lleva el ISIN, si
+  el usuario lo da, o el nombre del valor. La app va a Valores y abre «Añadir valor» con esa búsqueda
+  hecha (ver «Buscar valores por nombre»). Siempre se confirma: si hay un único valor con el ISIN
+  comprobado, se ofrece solo ese en su bolsa recomendada, para pulsarlo, con un enlace para ver
+  todas las opciones; si no, se muestran todas. Un valor que ya se sigue, o que no es acción, ETF o
+  ETC, se rechaza.
 - `propose_dividend` lleva bruto, retenciones y neto; si el usuario solo dice lo cobrado, es el neto
   y el bruto queda vacío (el modelo no lo calcula).
 - `propose_capital_return` lleva la fecha y el importe de una devolución de prima o de capital.
@@ -210,7 +216,7 @@ modo oscuro.
 - Los importes se entienden en euros. `propose_buy` lleva el ISIN si el usuario lo da.
 - Una comisión que no se dice queda vacía y el formulario propone la de Ajustes; «sin comisión» o
   «plan de ahorro» es 0.
-- Envía a Anthropic la frase, la fecha de hoy, las posiciones (ticker, nombre, ISIN) con sus lotes (acciones
+- Envía a Anthropic la frase, la fecha de hoy, los valores en seguimiento (ticker, nombre e ISIN), las posiciones (ticker, nombre, ISIN) con sus lotes (acciones
   compradas y que quedan, precio, comisiones y si se pueden corregir) y las 5 últimas entradas del
   historial.
 - `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
