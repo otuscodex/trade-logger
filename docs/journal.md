@@ -743,3 +743,41 @@ la ficha (0.1.40).
 **Cómo.** Probado con Yahoo simulado: Tesla pasa de TL0.DE a TSLA (Nasdaq) con su posición, un ETF
 irlandés se queda en el primero de Yahoo, queda en el historial y no se repite; con un fallo de red no
 se marca como hecho.
+
+## 2026-12-20 · Valores identificados con OpenFIGI (0.1.42)
+
+El propietario dudaba de Yahoo para localizar valores: tickers propios, bolsas poco claras. Se probó
+OpenFIGI (Bloomberg) con Tesla, un ETF irlandés (IE00B4L5Y983) y dos ETC de oro, y el propietario
+aprobó usarlo para identificar el valor y sus bolsas, con Yahoo solo para los precios.
+
+**Decisiones.**
+- OpenFIGI (`api.openfigi.com/v3`, gratis, sin clave): `/mapping` por ISIN (todas las cotizaciones
+  de renta variable) y `/search` por texto (`marketSecDes: Equity`, primera página). Sin clave: 25
+  consultas de ISIN por minuto (10 ISIN cada una) y 5 búsquedas por texto por minuto, suficiente
+  porque se busca al pulsar Buscar. Una clave gratuita sube los límites; de momento no hace falta.
+- El valor se identifica por su FIGI de clase de acción; los ADR tienen otro y salen aparte.
+  OpenFIGI no da el ISIN: Claude lo propone para cada grupo y la app lo comprueba por `/mapping`, que
+  tiene que llevar al mismo FIGI. Por ISIN no se usa Claude.
+- Elección de la bolsa: se propone la principal del país del ISIN (o, si no hay, de Alemania, Países
+  Bajos, Francia, Italia, España, Reino Unido, Suiza o EE. UU.), con «Cambiar» para elegir país y
+  luego bolsa de ese país. Las bolsas salen de una tabla propia de códigos de Bloomberg con su país,
+  nombre y sufijo de Yahoo (`src/shared/markets.ts`); las plataformas paneuropeas se ocultan. Solo se
+  ofrecen las cotizaciones con precio en Yahoo (una consulta `quote` para todas) y se marca cuándo es
+  el dato si tiene más de 4 días: Yahoo da algunas bolsas desfasadas (EUNL.F tenía datos de 2023).
+  Berlín se quitó porque Yahoo no la da.
+- Se guardan en el valor, como campos opcionales sin cambiar `schemaVersion`, `figi`, `listingFigi`,
+  `exchCode`, `currency` (divisa de origen tal cual: `GBp` ≠ `GBP`) y `priceSource: 'yahoo'`. La
+  fuente del precio sigue siendo `ticker`, ahora explícita en la ficha y editable; nunca identifica
+  el valor.
+- Todo se sigue pasando a euros por comodidad, ahora dicho en la interfaz: la ficha enseña el
+  precio original y debajo los euros, con el par de Yahoo (`USDEUR=X`), el cambio y su hora.
+- Sale de la app la búsqueda por nombre con candidatos de Yahoo. «Nueva compra» de un valor nuevo,
+  editar valor e importar siguen buscando en Yahoo.
+
+**Cómo.** `src/main/openfigi.ts` (cliente), `src/main/securitySearch.ts` (búsqueda y comprobación),
+`prices:quotes` en `src/main/prices.ts`, `AddSecurityDialog` y `SecurityDetail` en
+`src/renderer/src/Securities.tsx`. Probado en la app (Electron) contra OpenFIGI y Yahoo reales: por
+ISIN con Tesla (Nasdaq, y cambio a Xetra) y el MSCI World (Xetra, con Frankfurt marcado como dato de
+2023), comprobando lo guardado en `positions.json`. La búsqueda por nombre se probó solo en la parte
+de OpenFIGI (agrupado por valor), sin clave de Claude en el entorno de pruebas.
+

@@ -622,6 +622,10 @@ function updatePosition(positionId: string, patch: PositionPatch): PositionsFile
 
 // --- Valores ---
 
+const figiText = (v: unknown): string | null => (typeof v === 'string' && /^BBG[A-Z0-9]{9}$/.test(v) ? v : null)
+// Divisa de origen tal como la da la fuente: 3 letras, con mayúsculas y minúsculas (GBp, ZAc).
+const currencyText = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z]{3}$/.test(v) ? v : null)
+
 // Añade un valor a la lista de valores en seguimiento, sin operaciones.
 function addSecurity(input: SecurityInput): PositionsFile {
   const data = load()
@@ -641,7 +645,15 @@ function addSecurity(input: SecurityInput): PositionsFile {
     name: text(input.name ?? '', 'el nombre', 80),
     kind: kind(input.kind),
     hidden: false,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    figi: figiText(input.figi),
+    listingFigi: figiText(input.listingFigi),
+    exchCode: typeof input.exchCode === 'string' && /^[A-Z0-9]{2,4}$/.test(input.exchCode) ? input.exchCode : null,
+    currency: currencyText(input.currency),
+    priceSource: 'yahoo'
+  }
+  if (security.figi && data.securities.some((s) => s.figi === security.figi)) {
+    throw new UserError(`${security.name || security.ticker} ya está en tus valores.`)
   }
   data.securities.push(security)
   logSecurity(data, security, 'add-security',
@@ -662,8 +674,15 @@ function updateSecurity(securityId: string, patch: SecurityPatch, data = load())
       (s) => s.id !== security.id && s.ticker === nextTicker && s.exchange.toLowerCase() === nextExchange.toLowerCase()
     )
     if (clash) throw new UserError(`Ya hay otro valor con ${nextTicker}.`)
-    if (nextTicker !== security.ticker) changes.push(`ticker ${security.ticker} → ${nextTicker}`)
+    if (nextTicker !== security.ticker) changes.push(`fuente del precio ${security.ticker} → ${nextTicker}`)
     if (nextExchange !== security.exchange) changes.push(`bolsa ${security.exchange || '—'} → ${nextExchange || '—'}`)
+    if (nextTicker !== security.ticker) {
+      // Cambiada a mano, la fuente del precio ya no es la cotización elegida en OpenFIGI.
+      security.listingFigi = null
+      security.exchCode = null
+      security.currency = currencyText(patch.currency)
+      security.priceSource = 'yahoo'
+    }
     security.ticker = nextTicker
     security.exchange = nextExchange
   }
@@ -683,6 +702,10 @@ function updateSecurity(securityId: string, patch: SecurityPatch, data = load())
       }
       changes.push(`ISIN ${security.isin ?? '—'} → ${code ?? '—'}`)
       security.isin = code
+      // Los FIGI eran los de otro ISIN.
+      security.figi = null
+      security.listingFigi = null
+      security.exchCode = null
     }
   }
   if (patch.kind !== undefined) {
@@ -855,7 +878,10 @@ function isPositionsFileV6(x: unknown): x is PositionsFileV6 {
 
 const securityV7 = (s: any): boolean =>
   !!s && str(s.id) && (s.isin === null || str(s.isin)) && str(s.ticker) && str(s.exchange) && str(s.name) &&
-  (s.kind === null || ['stock', 'etf', 'etc'].includes(s.kind)) && typeof s.hidden === 'boolean' && str(s.createdAt)
+  (s.kind === null || ['stock', 'etf', 'etc'].includes(s.kind)) && typeof s.hidden === 'boolean' && str(s.createdAt) &&
+  // Campos opcionales desde la 0.1.42.
+  ['figi', 'listingFigi', 'exchCode', 'currency'].every((k) => s[k] === undefined || s[k] === null || str(s[k])) &&
+  (s.priceSource === undefined || s.priceSource === 'yahoo')
 
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile

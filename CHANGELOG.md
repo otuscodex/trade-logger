@@ -6,6 +6,15 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Valores mejor identificados.** «Añadir valor» busca ahora en OpenFIGI, el catálogo gratuito de
+  Bloomberg. Escribe el ISIN y sale el valor directamente; escribe el nombre y verás cada valor una
+  sola vez (los ADR, aparte). Al elegirlo, la app propone la bolsa principal de su país con su
+  precio; con «Cambiar» puedes escoger otro país y otra bolsa, y ver el precio en cada una.
+
+- **Precio en su divisa y en euros.** La ficha del valor muestra el precio en la divisa en que
+  cotiza y, debajo, su equivalente en euros, con el cambio usado y su hora. También indica de dónde
+  sale el precio (por ejemplo, Yahoo Finance · TL0.DE), y lo puedes cambiar en «Editar valor».
+
 - **Una sola bolsa por valor.** Tus posiciones toman ahora el precio de la misma bolsa que su
   valor: la principal (por ejemplo, Nasdaq para Tesla), pasado a euros. Al abrir esta versión, tus
   valores se pasan solos a su bolsa principal y queda anotado en el historial. Al añadir un valor,

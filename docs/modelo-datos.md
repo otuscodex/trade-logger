@@ -42,12 +42,23 @@ PositionsFile
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `isin` | texto o `null` | Código ISIN en mayúsculas, validado con su dígito de control y único. `null` («ISIN pendiente») solo en valores que vienen de posiciones antiguas sin ISIN |
-| `ticker` | texto | Símbolo de Yahoo Finance del que sale el precio, en mayúsculas (`TSLA`, `SAP.DE`); el de su bolsa principal salvo que se cambie a mano |
+| `ticker` | texto | Fuente del precio: símbolo de Yahoo Finance, en mayúsculas (`TSLA`, `SAP.DE`); el de la bolsa elegida salvo que se cambie a mano |
 | `exchange` | texto | Bolsa, con nombre legible desde la 0.1.41 («Nasdaq», «Xetra»; antes, tal como la daba Yahoo). Ticker y bolsa no se repiten entre valores |
 | `name` | texto | Nombre del valor |
 | `kind` | `stock`, `etf`, `etc` o `null` | Acción, ETF o ETC; `null` si no se sabe (valores creados al convertir posiciones antiguas) |
 | `hidden` | booleano | Oculto en la lista de Valores. Solo puede ser `true` si el valor tiene posición y no está abierta |
 | `createdAt` | fecha y hora ISO | Cuándo se añadió |
+| `figi` | texto o `null`, opcional | FIGI de clase de acción de OpenFIGI (`BBG…`, 12 caracteres): identifica el valor en todo el mundo. Único entre valores |
+| `listingFigi` | texto o `null`, opcional | FIGI de la cotización elegida (el valor en esa bolsa). Si OpenFIGI no da la de la bolsa principal de un país, el compuesto del país (en Alemania, `GR`, que Yahoo da en Xetra) |
+| `exchCode` | texto o `null`, opcional | Código de bolsa de OpenFIGI (Bloomberg) de esa cotización: `GY`, `LN`, `UW`… |
+| `currency` | texto o `null`, opcional | Divisa de origen de la cotización tal como la da la fuente del precio, con sus mayúsculas: `GBp` (peniques) no es `GBP` |
+| `priceSource` | `yahoo`, opcional | De dónde sale el precio; el símbolo es `ticker`. Nunca identifica el valor |
+
+Los cinco campos opcionales existen desde la 0.1.42 y solo en los valores añadidos con «Añadir
+valor» (OpenFIGI). En los demás faltan o son `null`, y el precio sale igualmente de Yahoo con
+`ticker`. No cambian la versión del fichero: una versión anterior de la app los ignora. Al cambiar
+`ticker` a mano se vacían `listingFigi` y `exchCode`, `currency` pasa a ser la del nuevo símbolo y
+`priceSource` queda en `yahoo`; al cambiar el ISIN se vacían `figi`, `listingFigi` y `exchCode`.
 
 Un valor sin posición no tiene operaciones y se puede eliminar.
 
@@ -215,6 +226,7 @@ Objeto cuyas claves son los tickers en mayúsculas y cuyos valores son `PriceQuo
 | `symbol` | texto | Ticker |
 | `name`, `exchange`, `quoteType` | texto | Datos del valor según Yahoo |
 | `currency` | texto | Divisa ya normalizada (peniques `GBp` → `GBP`, dividiendo el precio entre 100) |
+| `quoteCurrency` | texto, opcional | Divisa tal como la da Yahoo (`GBp`). Desde la 0.1.42 |
 | `price` | número | Último precio, en `currency` |
 | `changePct` | número o `null` | Variación del día en %. Falta en las entradas anteriores a la 0.1.36 |
 | `eurPrice` | número o `null` | El precio en euros (igual a `price` si es EUR; si no, con el cambio de Yahoo del momento). Falta en las entradas anteriores a la 0.1.27 |

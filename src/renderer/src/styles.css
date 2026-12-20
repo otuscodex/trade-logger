@@ -303,6 +303,16 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 .matches { background: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 .matches ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
 .matches ul.options { list-style: none; padding-left: 0; gap: 10px; margin-top: 8px; }
+.option {
+  width: 100%; text-align: left; font: inherit; color: var(--foreground); cursor: pointer;
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+}
+.option:hover { border-color: var(--primary); }
+.listing-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+}
+.source-note { margin: 0; }
 
 /* Intérprete */
 .assistant {
