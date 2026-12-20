@@ -97,6 +97,12 @@ export interface Security {
   kind: SecurityKind | null // null si no se sabe (valores creados a partir de posiciones antiguas)
   hidden: boolean // solo con operaciones pasadas y sin posición abierta
   createdAt: string
+  // Desde la 0.1.42, en los valores añadidos con OpenFIGI (en los demás faltan o son null):
+  figi?: string | null // FIGI de clase de acción: identifica el valor en todo el mundo
+  listingFigi?: string | null // FIGI de la cotización elegida (el valor en esa bolsa)
+  exchCode?: string | null // código de bolsa de OpenFIGI de esa cotización («GY» = Xetra)
+  currency?: string | null // divisa de origen de la cotización, tal como la da la fuente (GBp ≠ GBP)
+  priceSource?: 'yahoo' // de dónde sale el precio; el símbolo es `ticker`. Nunca identifica el valor
 }
 
 export interface Position {
@@ -199,14 +205,19 @@ export interface PositionPatch {
 
 export interface SecurityInput {
   isin: string
-  ticker: string
+  ticker: string // símbolo de Yahoo del que sale el precio
   exchange: string
   name: string
   kind: SecurityKind
+  figi?: string | null
+  listingFigi?: string | null
+  exchCode?: string | null
+  currency?: string | null
 }
 
 export interface SecurityPatch extends PositionPatch {
   kind?: SecurityKind | null
+  currency?: string | null // divisa de origen, al cambiar la fuente del precio
 }
 
 export interface LotPatch {

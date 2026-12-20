@@ -14,7 +14,7 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 
 | Término | Definición |
 | --- | --- |
-| Valor | Lo que cotiza en bolsa y se sigue en la app: acción, ETF o ETC (sin criptomonedas, bonos ni fondos). Se identifica por su ISIN, obligatorio, y tiene un ticker de Yahoo Finance del que sale el precio (por ejemplo `SAN.MC`, `TL0.DE`, `AAPL`). Puede tener posición o no. |
+| Valor | Lo que cotiza en bolsa y se sigue en la app: acción, ETF o ETC (sin criptomonedas, bonos ni fondos). Se identifica por su ISIN, obligatorio, y, si se añadió con OpenFIGI, por su FIGI de clase de acción. Aparte guarda la bolsa elegida, la divisa de origen y la fuente del precio: un símbolo de Yahoo Finance (por ejemplo `SAN.MC`, `TL0.DE`, `AAPL`), que solo dice de dónde sale el precio y nunca identifica el valor. Puede tener posición o no. |
 | Posición | Todo lo que se tiene de un valor, con todos los importes en euros. Cuelga siempre de su valor; como mucho una por valor. |
 | Lote | Cada compra: fecha, acciones (admite fracciones, hasta 6 decimales), precio, comisión de compra, comisión de venta prevista y tipo BCE. |
 | Venta | Vende un número de acciones, que salen de los lotes más antiguos primero (FIFO). Puede vaciar varios lotes y dejar el último a medias; cada trozo de lote es una «parte» de la venta. Guarda fecha, acciones, precio, comisión real, tipo BCE y sus partes. |
@@ -79,9 +79,11 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
   su proporción de comisión de compra.
 - Resultado latente de un lote = valor actual de lo que queda − su comisión de venta prevista − su coste
   con comisión de compra (todo en proporción a lo que queda).
-- Todo en euros: las posiciones nuevas son siempre en EUR y su tipo BCE es 1. Si el ticker cotiza en
-  otra divisa, el precio actual y el gráfico se pasan a euros con el cambio de Yahoo (par
-  `USDEUR=X`, etc.), igual que hace el bróker.
+- Todo en euros, por comodidad: las posiciones nuevas son siempre en EUR y su tipo BCE es 1. Si el
+  ticker cotiza en otra divisa, el precio actual y el gráfico se pasan a euros con el cambio de Yahoo
+  (par `USDEUR=X`, etc.), igual que hace el bróker. La ficha del valor muestra el precio en su
+  divisa de origen y, debajo, su equivalente en euros, con el par de Yahoo usado, el cambio y la
+  hora del dato.
 - Posiciones antiguas en otra divisa (anteriores a la 0.1.27): siguen en su divisa, con el tipo de
   referencia del BCE de cada compra y venta (o el último anterior), que puede quedar vacío y se puede
   editar.
@@ -104,12 +106,14 @@ aunque el valor cotice en otra divisa. No hay vista de cartera total.
 2. **Valores:** lista de valores en seguimiento (nombre, ticker, ISIN o «ISIN pendiente», tipo,
    bolsa, precio en euros, variación del día y situación de la posición: acciones abiertas,
    «Cerrada» o «Sin operaciones»), con «Mostrar ocultos» y «Añadir valor» (búsqueda por ISIN o
-   por nombre, ver «Buscar valores por nombre»; los datos se rellenan solos al elegir). Detalle de cada valor
+   por nombre, ver «Buscar valores (OpenFIGI)»; los datos se rellenan solos al elegir). Detalle de cada valor
    (ver «Bolsa principal»): en la cabecera, chips con el tipo, la bolsa con nombre legible
-   («Nasdaq», no «NasdaqGS») y el ISIN; tres cifras: precio en euros (con el precio y la hora en esa
-   bolsa), variación del día (en % y en euros por acción y en la posición) y tu posición (acciones
+   («Nasdaq», no «NasdaqGS») y el ISIN; tres cifras: precio en su divisa de origen (debajo, su equivalente en euros,
+   la bolsa y la hora), variación del día (en % y en euros por acción y en la posición) y tu posición (acciones
    y, si está abierta, su valor y el resultado latente); y una gráfica en euros con periodos de 1
-   mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a partir de ahí). Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
+   mes, 6 meses, 1 año, 5 años y máximo (cierres diarios hasta 1 año y semanales a partir de ahí).
+   Bajo las cifras, la fuente del precio (Yahoo Finance y su símbolo), el país, la divisa de origen
+   y el FIGI y, si no cotiza en euros, el cambio usado (par de Yahoo, cambio y hora del dato). Acciones: editar valor, ocultar o mostrar, eliminar, ver posición y
    comprar. Los precios de las posiciones abiertas y de los valores visibles se actualizan al abrir
    y cada 5 minutos; los datos básicos se piden al abrir el detalle (5 minutos en memoria).
 3. **Posiciones:** barra del intérprete; lista de posiciones abiertas, o todas (lotes, acciones,
@@ -203,7 +207,7 @@ modo oscuro.
   `propose_delete_lot`, `propose_undo_last_sale`, `propose_add_security`, `reject_request`. Una herramienta por respuesta.
 - `propose_add_security` («añade Tesla como valor», «quiero seguir el MSCI World») lleva el ISIN, si
   el usuario lo da, o el nombre del valor. La app va a Valores y abre «Añadir valor» con esa búsqueda
-  hecha (ver «Buscar valores por nombre»). Siempre se confirma: si hay un único valor con el ISIN
+  hecha (ver «Buscar valores (OpenFIGI)»). Siempre se confirma: si hay un único valor con el ISIN
   comprobado, se ofrece solo ese en su bolsa principal, para pulsarlo, con un enlace para ver
   todas las opciones; si no, se muestran todas. Un valor que ya se sigue, o que no es acción, ETF o
   ETC, se rechaza.
@@ -223,27 +227,59 @@ modo oscuro.
 - `propose_sell` lleva el número de acciones (admite decimales). Si el usuario habla de lotes
   («vende dos lotes», «vende todo»), el modelo suma lo que queda en esos lotes.
 
-## Buscar valores por nombre
+## Buscar valores (OpenFIGI)
 
-- «Añadir valor» tiene un solo campo de búsqueda, por nombre o por ISIN, y el botón Buscar. Antes de
-  elegir no se muestra ningún otro campo.
-- Solo se muestran opciones completas, con el ISIN comprobado y todos los datos para crear el valor.
-  Lo que no cumple eso no se enseña.
-- Por ISIN: se busca en Yahoo (solo acciones y ETF) y sale una única opción con sus bolsas. No usa
-  Claude.
-- Por nombre: Yahoo da hasta 10 candidatos (acciones y ETF; sin fondos). Claude (`claude-opus-5-5`,
-  esfuerzo `low`, salida JSON con esquema estricto, respaldo `fallbacks: "default"`) propone el ISIN
-  de cada uno, o null si no lo sabe con seguridad. La app agrupa los candidatos por ISIN y comprueba
-  cada uno buscándolo en Yahoo: solo se muestra si la búsqueda devuelve alguno de sus tickers o un
-  valor con el mismo nombre. Sin clave de Claude no se busca por nombre y se pide buscar por ISIN.
-- Cada opción muestra nombre, ISIN, tipo y sus bolsas, primero la principal (ver «Bolsa
-  principal»). Al pulsar una, la app
-  comprueba el ticker y rellena sola ISIN, ticker, nombre, bolsa y tipo; se ve un resumen (nombre,
-  ISIN, ticker, bolsa y precio en euros), el tipo para revisarlo y «Elegir otro».
+Desde la 0.1.42 los valores se identifican con OpenFIGI (Bloomberg) y Yahoo Finance queda solo para
+los precios. OpenFIGI organiza cada valor en tres niveles: el FIGI de clase de acción (el valor en
+todo el mundo), el FIGI compuesto (sus cotizaciones en un país) y el FIGI de cada cotización (una
+bolsa, con su ticker y su código de bolsa de Bloomberg, por ejemplo `GY` para Xetra).
+
+- «Añadir valor» tiene un solo campo de búsqueda, por nombre o por ISIN, y el botón Buscar (la
+  búsqueda se lanza al pulsarlo o con Intro, nunca letra a letra).
+- **Por ISIN** (se reconoce por su formato y su dígito de control): OpenFIGI da el valor y todas sus
+  cotizaciones en una sola consulta. No usa Claude. Un ISIN con buena forma pero mal dígito de
+  control se avisa sin consultar.
+- **Por nombre:** OpenFIGI busca el texto en renta variable y la app agrupa las cotizaciones por
+  valor (FIGI de clase de acción), de más a menos cotizaciones, hasta 8. Solo acciones (también
+  preferentes y certificados de depósito como los ADR) y productos cotizados (ETF y ETC): fuera
+  futuros, opciones, warrants y fondos. Los ADR, CEDEAR o BDR son otro valor, con su propio ISIN, y
+  salen como una opción aparte. OpenFIGI no da el ISIN: Claude (`claude-opus-5-5`, esfuerzo `low`,
+  salida JSON con esquema estricto, respaldo `fallbacks: "default"`) propone el de cada valor, o null
+  si no lo sabe con seguridad, y la app lo comprueba preguntando a OpenFIGI por ese ISIN: tiene que
+  llevar al mismo FIGI de clase de acción. Solo se muestran los comprobados. Sin clave de Claude no
+  se busca por nombre y se pide buscar por ISIN.
+- Cada resultado muestra nombre, ISIN, tipo (Acción, ADR, ETF o ETC…) y en qué países cotiza.
+  Si solo hay uno, se elige solo; siempre se confirma con «Añadir valor».
+- **Bolsa:** al elegir el valor, la app pide a Yahoo, en una sola consulta, el precio de todas sus
+  cotizaciones y solo ofrece las que tienen precio. Propone la bolsa principal del país del ISIN o,
+  si ese país no tiene bolsa (ETF y ETC irlandeses o luxemburgueses, por ejemplo), la del primero que
+  la tenga de Alemania, Países Bajos, Francia, Italia, España, Reino Unido, Suiza y EE. UU. Con
+  «Cambiar» se elige otro país y una bolsa de ese país; cada una muestra su símbolo de Yahoo, su
+  precio en su divisa y en euros y, si el dato tiene más de 4 días, de cuándo es.
+- Bolsas que se ofrecen (código de Bloomberg → sufijo de Yahoo), la principal de cada país primero:
+  Alemania (Xetra `GY`/`GR` → `.DE`, Frankfurt `.F`, Stuttgart `.SG`, Múnich `.MU`, Düsseldorf
+  `.DU`, Hamburgo `.HM`), España (`SQ`/`SM` → `.MC`), Francia (`FP` → `.PA`), Países Bajos (`NA` →
+  `.AS`), Bélgica (`BB` → `.BR`), Portugal (`PL` → `.LS`), Irlanda (`ID` → `.IR`), Italia (`IM` →
+  `.MI`), Austria (`AV` → `.VI`), Reino Unido (`LN` → `.L`), Suiza (`SE`/`SW`/`VX` → `.SW`),
+  Suecia (`SS` → `.ST`), Finlandia (`FH` → `.HE`), Dinamarca (`DC` → `.CO`), Noruega (`NO` → `.OL`),
+  EE. UU. (Nasdaq, NYSE, NYSE American, NYSE Arca, Cboe, OTC → sin sufijo; el nombre de la bolsa lo
+  da Yahoo), Canadá (`.TO`), Japón (`.T`), Hong Kong (`.HK`, con 4 cifras) y Australia (`.AX`). Las
+  plataformas paneuropeas (Cboe Europe, Turquoise, Equiduct…) no se muestran. En Yahoo, las clases
+  de acción llevan guion (`BRK/B` → `BRK-B`).
+- Se guardan el ISIN, el FIGI del valor, el FIGI de la cotización elegida, su código de bolsa, la
+  divisa de origen tal como la da Yahoo (`GBp`, peniques, no es `GBP`) y la fuente del precio
+  (Yahoo Finance y su símbolo). Ver `docs/modelo-datos.md`.
+- La fuente del precio se puede cambiar en «Editar valor» («Fuente del precio: símbolo de Yahoo
+  Finance»). Cambiarla a mano no cambia el valor: se anota en el historial, se actualiza la divisa
+  de origen y se olvidan la cotización y el código de bolsa de OpenFIGI. Cambiar el ISIN olvida
+  también el FIGI del valor.
 - Debajo de los resultados, y en el aviso cuando no se encuentra nada, se sugiere localizar el ISIN
   (por ejemplo, en la ficha del valor en el bróker) y buscar por ISIN.
-- Envía a Anthropic el texto buscado y los candidatos de Yahoo (ticker, nombre, bolsa y tipo). Ningún
-  dato del usuario.
+- Envía a OpenFIGI el ISIN o el texto buscado, y a Anthropic el texto buscado y los candidatos de
+  OpenFIGI (nombre, tipo y algunos tickers con su bolsa). Ningún dato del usuario.
+- Sin clave, OpenFIGI admite 5 búsquedas por texto y 25 consultas de ISIN (de hasta 10 ISIN) por
+  minuto. Si se pasa, se pide esperar un minuto.
+- Comprar un valor nuevo desde «Nueva compra», editar un valor e importar siguen buscando en Yahoo.
 
 ## Bolsa principal
 
@@ -256,8 +292,9 @@ modo oscuro.
   ejemplo, ETF irlandeses), la primera de Yahoo, que va por relevancia.
 - Las bolsas se muestran con nombre legible a partir del código de Yahoo (NMS, NGM y NCM son
   «Nasdaq»; NYQ, «NYSE»; GER, «Xetra»…).
-- Al buscar un ISIN (añadir valor, comprar un valor nuevo, editar valor, importación) la bolsa
-  principal va primero y es la que se propone. Se puede elegir otra con «Editar valor».
+- Al buscar un ISIN en Yahoo (comprar un valor nuevo, editar valor, importación) la bolsa
+  principal va primero y es la que se propone. Se puede elegir otra con «Editar valor». Al añadir un
+  valor, la bolsa se elige como se explica en «Buscar valores (OpenFIGI)».
 - Una sola vez, al abrir la 0.1.41, cada valor con ISIN pasa al ticker de su bolsa principal, con su
   posición, y queda anotado en el historial. Se saltan las posiciones antiguas que no están en euros.
   Si Yahoo no responde se reintenta en el siguiente arranque; cuando termina se anota
@@ -325,8 +362,9 @@ El detalle de cada fichero está en [modelo-datos.md](modelo-datos.md).
 | Servicio | Para qué | Qué recibe |
 | --- | --- | --- |
 | Yahoo Finance (`yahoo-finance2`) | Cotizaciones (con variación del día), comprobación y búsqueda de tickers, cambio de divisa a euros, histórico diario o semanal y datos básicos (`quote` y `quoteSummary` con `assetProfile` o `fundProfile`), unos 15 min de retraso | Tickers, ISIN o nombre buscado, pares de divisas y, para el histórico, la fecha de inicio; visita anónima para su cookie |
+| OpenFIGI (`api.openfigi.com`, de Bloomberg) | Identificar valores y sus cotizaciones (por ISIN o por texto), gratis y sin clave | El ISIN o el texto buscado |
 | BCE (`data-api.ecb.europa.eu`) | Tipo de referencia diario | Divisa y rango de fechas |
-| Anthropic (`api.anthropic.com`) | Intérprete, importación y búsqueda de valores por nombre | Ver «Intérprete», «Importar historial desde Excel» y «Buscar valores por nombre» |
+| Anthropic (`api.anthropic.com`) | Intérprete, importación y búsqueda de valores por nombre | Ver «Intérprete», «Importar historial desde Excel» y «Buscar valores (OpenFIGI)» |
 | GitHub Releases | Actualizaciones | Petición de `latest.yml` y del instalador |
 
 Todas las llamadas salen del proceso principal. La interfaz tiene CSP estricta y se comunica por IPC.
@@ -337,10 +375,12 @@ se abren en el navegador del sistema.
 
 - Electron 45, React 19, TypeScript 5, electron-vite, electron-builder (NSIS), electron-updater.
 - `src/main`: ventana, actualización, carpeta de datos (`workspace.ts`), posiciones, precios y BCE,
-  secretos (`secrets.ts`), intérprete (`assistant.ts`), importación (`importer.ts`) y un lector mínimo de
+  secretos (`secrets.ts`), intérprete (`assistant.ts`), cliente de OpenFIGI (`openfigi.ts`) y búsqueda
+  de valores (`securitySearch.ts`), importación (`importer.ts`) y un lector mínimo de
   `.xlsx` propio (`xlsx.ts`, sin dependencias: ZIP con `zlib` y XML con expresiones regulares).
 - `src/preload`: expone `window.trades`.
-- `src/shared`: tipos y cálculos comunes (FIFO, resultados) y la edición (`edition.ts`).
+- `src/shared`: tipos y cálculos comunes (FIFO, resultados), la edición (`edition.ts`) y la tabla de
+  bolsas de OpenFIGI con su paso a Yahoo (`markets.ts`).
 - `src/renderer`: interfaz React con CSS propio. Los documentos `.md` del repo se incluyen al compilar
   (`?raw` de Vite, `src/renderer/src/docs.ts`) y se renderizan con `react-markdown` + `remark-gfm`,
   sin HTML incrustado.

@@ -63,6 +63,7 @@ function toQuote(q: Record<string, unknown>): PriceQuote | null {
     exchange: String(q['fullExchangeName'] ?? q['exchange'] ?? ''),
     quoteType: String(q['quoteType'] ?? ''),
     currency,
+    quoteCurrency: cur,
     price,
     changePct: typeof change === 'number' && Number.isFinite(change) ? change : null,
     marketTime: time instanceof Date ? time.toISOString() : null,
@@ -74,16 +75,19 @@ let lastError: string | null = null
 
 // Cambio a euros de Yahoo (par «USDEUR=X»: euros por cada unidad de la divisa). Como el bróker
 // muestra los valores ya convertidos, la app hace lo mismo con los que no cotizan en euros.
-async function eurRates(currencies: string[]): Promise<Record<string, number>> {
+async function eurRates(currencies: string[]): Promise<Record<string, { rate: number; time: string | null }>> {
   const wanted = [...new Set(currencies.filter((c) => /^[A-Z]{3}$/.test(c) && c !== 'EUR'))]
-  const out: Record<string, number> = {}
+  const out: Record<string, { rate: number; time: string | null }> = {}
   if (wanted.length === 0) return out
   try {
     const results = await yf.quote(wanted.map((c) => `${c}EUR=X`), { return: 'array' }, { validateResult: false })
     for (const r of results as unknown as Record<string, unknown>[]) {
       const symbol = String(r['symbol'] ?? '')
       const rate = r['regularMarketPrice']
-      if (/^[A-Z]{3}EUR=X$/.test(symbol) && typeof rate === 'number' && rate > 0) out[symbol.slice(0, 3)] = rate
+      const time = r['regularMarketTime']
+      if (/^[A-Z]{3}EUR=X$/.test(symbol) && typeof rate === 'number' && rate > 0) {
+        out[symbol.slice(0, 3)] = { rate, time: time instanceof Date ? time.toISOString() : null }
+      }
     }
   } catch (err) {
     console.error('[fx]', err)
@@ -93,7 +97,7 @@ async function eurRates(currencies: string[]): Promise<Record<string, number>> {
 
 async function withEurPrices(quotes: PriceQuote[]): Promise<void> {
   const rates = await eurRates(quotes.map((q) => q.currency))
-  for (const q of quotes) q.eurPrice = q.currency === 'EUR' ? q.price : rates[q.currency] ? q.price * rates[q.currency] : null
+  for (const q of quotes) q.eurPrice = q.currency === 'EUR' ? q.price : rates[q.currency] ? q.price * rates[q.currency].rate : null
 }
 
 async function refresh(symbols: string[]): Promise<PricesState> {
@@ -113,6 +117,25 @@ async function refresh(symbols: string[]): Promise<PricesState> {
     }
   }
   return { quotes: cache, error: lastError }
+}
+
+// Cotizaciones de varios símbolos a la vez (las cotizaciones de un valor al añadirlo). Solo
+// devuelve las que Yahoo conoce; se guardan en la caché.
+async function quotes(symbols: string[]): Promise<{ ok: true; quotes: PriceQuote[] } | { ok: false; error: string }> {
+  const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9.\-=^]{1,20}$/.test(s)))].slice(0, 60)
+  if (wanted.length === 0) return { ok: true, quotes: [] }
+  try {
+    const results = await yf.quote(wanted, { return: 'array' }, { validateResult: false })
+    const found = (results as unknown as Record<string, unknown>[]).map(toQuote).filter((q): q is PriceQuote => q !== null)
+    await withEurPrices(found)
+    const cache = readCache()
+    for (const q of found) cache[q.symbol.toUpperCase()] = q
+    writeCache(cache)
+    return { ok: true, quotes: found }
+  } catch (err) {
+    console.error('[prices]', err)
+    return { ok: false, error: 'No se pudieron consultar los precios en Yahoo Finance. Revisa la conexión.' }
+  }
 }
 
 // Comprueba un ticker antes de registrarlo: devuelve nombre, bolsa y divisa.
@@ -184,9 +207,11 @@ async function details(symbol: string): Promise<DetailsResult> {
     const price = n('regularMarketPrice')
     const change = n('regularMarketChange')
     let rate: number | null = currency === 'EUR' ? 1 : null
+    let fxTime: string | null = null
     if (currency !== 'EUR') {
-      const rates = await eurRates([currency])
-      rate = rates[currency] ?? null
+      const fx = (await eurRates([currency]))[currency]
+      rate = fx?.rate ?? null
+      fxTime = fx?.time ?? null
     }
     const time = q['regularMarketTime']
     const d: SecurityDetails = {
@@ -200,7 +225,8 @@ async function details(symbol: string): Promise<DetailsResult> {
       change,
       eurChange: change !== null && rate !== null ? change * rate : null,
       changePct: n('regularMarketChangePercent', false),
-      marketTime: time instanceof Date ? time.toISOString() : null
+      marketTime: time instanceof Date ? time.toISOString() : null,
+      fx: currency !== 'EUR' && rate !== null ? { symbol: `${currency}EUR=X`, rate, time: fxTime } : null
     }
     const result: DetailsResult = { ok: true, details: d }
     detailsCache.set(s, { at: Date.now(), result })
@@ -326,6 +352,7 @@ async function ecbRate(currency: string, date: string): Promise<RateResult> {
 export function registerPricesIpc(): void {
   ipcMain.handle('prices:get', () => ({ quotes: readCache(), error: lastError }) satisfies PricesState)
   ipcMain.handle('prices:refresh', (_e, symbols: unknown) => refresh(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
+  ipcMain.handle('prices:quotes', (_e, symbols: unknown) => quotes(Array.isArray(symbols) ? symbols.filter((s): s is string => typeof s === 'string') : []))
   ipcMain.handle('prices:lookup', (_e, symbol: string) => lookup(symbol))
   ipcMain.handle('prices:history', (_e, symbol: string, from: string, target: string, interval: unknown) => history(symbol, from, target, interval))
   ipcMain.handle('prices:details', (_e, symbol: string) => details(symbol))

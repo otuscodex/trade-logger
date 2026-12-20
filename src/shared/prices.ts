@@ -4,6 +4,7 @@ export interface PriceQuote {
   exchange: string
   quoteType: string
   currency: string // ya normalizada (GBp → GBP, etc.)
+  quoteCurrency?: string // tal como la da Yahoo (GBp en peniques), desde la 0.1.42
   price: number
   eurPrice?: number | null // el precio pasado a euros con el cambio de Yahoo, si la cotización no es en euros
   changePct?: number | null // variación del día en %, desde la 0.1.36
@@ -17,6 +18,8 @@ export interface PricesState {
 }
 
 export type RateResult = { ok: true; rate: number; date: string } | { ok: false; error: string }
+
+export type QuotesResult = { ok: true; quotes: PriceQuote[] } | { ok: false; error: string }
 
 export type LookupResult = { ok: true; quote: PriceQuote } | { ok: false; error: string }
 
@@ -45,6 +48,9 @@ export interface SecurityDetails {
   eurChange: number | null // variación del día, en euros
   changePct: number | null // variación del día, en %
   marketTime: string | null
+  // Cambio con el que se pasa a euros: par de Yahoo Finance («USDEUR=X»), euros por unidad y hora
+  // del dato. null si cotiza en euros o no hay cambio.
+  fx: { symbol: string; rate: number; time: string | null } | null
 }
 
 // Nombre legible de una bolsa a partir del código de Yahoo (`exchange`) o de su nombre largo:
@@ -71,25 +77,6 @@ export function marketName(code: string | null | undefined, fullName?: string | 
 }
 
 export type DetailsResult = { ok: true; details: SecurityDetails } | { ok: false; error: string }
-
-// Búsqueda de un valor por nombre: candidatos de Yahoo agrupados por ISIN. El ISIN lo propone Claude
-// y la app lo da por bueno (verified) solo si al buscarlo en Yahoo vuelve al mismo valor.
-export interface SecurityListing {
-  symbol: string
-  exchange: string
-}
-
-export interface SecurityOption {
-  isin: string | null // null: sin ISIN (o sin comprobar), hay que escribirlo
-  verified: boolean
-  name: string
-  quoteType: string
-  listings: SecurityListing[] // la recomendada primero (bolsas en euros antes)
-}
-
-export type NameSearchResult =
-  | { ok: true; options: SecurityOption[]; note: string | null }
-  | { ok: false; error: string }
 
 // Bolsas de origen según el país del ISIN (sus dos primeras letras), por su nombre legible.
 const HOME_MARKETS: Record<string, string[]> = {
