@@ -12,24 +12,31 @@ import {
 // - Por ISIN: OpenFIGI da directamente el valor y todas sus cotizaciones.
 // - Por nombre: OpenFIGI da cotizaciones que se agrupan por valor (FIGI de clase de acción; los
 //   ADR son otro valor). OpenFIGI no da el ISIN: Claude lo propone y la app lo comprueba
-//   preguntando a OpenFIGI por ese ISIN, que tiene que llevar al mismo valor.
+//   preguntando a OpenFIGI por ese ISIN, que tiene que llevar al mismo valor. Claude da además
+//   los ISIN de lo que el usuario probablemente busca (abreviaturas, marcas), que también se
+//   comprueban en OpenFIGI.
 // Lo que se envía a Anthropic: el texto buscado y los candidatos de OpenFIGI (nombre, tipo y
 // algunos tickers); nada de los datos del usuario.
 
 const MODEL = 'claude-opus-5-5'
-const MAX_CANDIDATES = 8
+const MAX_CANDIDATES = 6
 
 const SYSTEM = `Eres una ayuda de Trade Logger para identificar valores cotizados (acciones, ADR, ETF y ETC).
-Recibes lo que el usuario ha buscado y una lista de candidatos de OpenFIGI, cada uno con su id (FIGI de clase de acción),
-nombre, tipo y algunos tickers con su código de bolsa de Bloomberg. Para cada candidato, indica el código ISIN de ese valor
-concreto si lo conoces con seguridad; si no, null. Un ADR tiene un ISIN distinto del de la acción original.
-No inventes códigos: la app los comprobará y descartará los que no cuadren.`
+Recibes lo que el usuario ha buscado y una lista (puede estar vacía) de candidatos de OpenFIGI, cada uno con su id (FIGI de
+clase de acción), nombre, tipo y algunos tickers con su código de bolsa de Bloomberg.
+1. En "items", para cada candidato, el código ISIN de ese valor concreto si lo conoces con seguridad; si no, null.
+2. En "direct", los ISIN de los valores a los que probablemente se refiere el usuario, aunque no estén entre los candidatos
+   o lo haya escrito con una abreviatura o una marca (por ejemplo «TSMC», «LVMH», «Google»): la acción principal y, si los
+   hay, sus ADR u otras clases de acción. Como mucho 4, del más probable al menos.
+Un ADR tiene un ISIN distinto del de la acción original. No inventes códigos: la app los comprobará y descartará los que
+no cuadren.`
 
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['items'],
+  required: ['items', 'direct'],
   properties: {
+    direct: { type: 'array', items: { type: 'string' } },
     items: {
       type: 'array',
       items: {
@@ -45,7 +52,7 @@ const SCHEMA = {
 interface Candidate { id: string; name: string; type: string; tickers: string[] }
 
 // Pregunta a Claude el ISIN de cada candidato. Devuelve null si no se puede (sin clave, error…).
-async function proposeIsins(query: string, candidates: Candidate[]): Promise<Map<string, string> | null> {
+async function proposeIsins(query: string, candidates: Candidate[]): Promise<{ byId: Map<string, string>; direct: string[] } | null> {
   const apiKey = readApiKey()
   if (!apiKey) return null
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 })
@@ -64,12 +71,13 @@ async function proposeIsins(query: string, candidates: Candidate[]): Promise<Map
     })
     if (response.stop_reason !== 'end_turn') return null
     const text = response.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('')
-    const json = JSON.parse(text) as { items?: { id?: unknown; isin?: unknown }[] }
-    const out = new Map<string, string>()
+    const json = JSON.parse(text) as { items?: { id?: unknown; isin?: unknown }[]; direct?: unknown[] }
+    const byId = new Map<string, string>()
     for (const item of json.items ?? []) {
-      if (typeof item.id === 'string' && typeof item.isin === 'string' && isValidIsin(item.isin)) out.set(item.id, normalizeIsin(item.isin))
+      if (typeof item.id === 'string' && typeof item.isin === 'string' && isValidIsin(item.isin)) byId.set(item.id, normalizeIsin(item.isin))
     }
-    return out
+    const direct = (json.direct ?? []).filter((x): x is string => typeof x === 'string' && isValidIsin(x)).map(normalizeIsin).slice(0, 4)
+    return { byId, direct }
   } catch (err) {
     console.error('[security-search]', err instanceof Error ? err.message : err)
     return null
@@ -104,30 +112,40 @@ export async function searchSecurities(query: unknown): Promise<FigiSearchResult
     }
     if (/^[A-Z]{2}[A-Z0-9]{9}\d$/i.test(q.replace(/\s/g, ''))) return { ok: false, error: 'Ese ISIN no es válido: revisa que esté bien escrito.' }
 
-    // Por nombre.
+    // Por nombre: candidatos de OpenFIGI por texto y, además, los ISIN que Claude asocia a lo escrito
+    // (abreviaturas y marcas que OpenFIGI no encuentra). Todo se comprueba en OpenFIGI por ISIN.
     const groups = groupByShareClass(await searchText(q)).slice(0, MAX_CANDIDATES)
-    if (groups.length === 0) return { ok: false, error: `No encuentro acciones, ETF ni ETC con «${q}». ${NOT_FOUND}` }
-    if (!readApiKey()) return { ok: false, error: 'Para buscar por nombre necesito la clave de Claude (en Ajustes). Mientras tanto, busca el valor por su ISIN.' }
+    if (!readApiKey()) {
+      if (groups.length === 0) return { ok: false, error: `No encuentro acciones, ETF ni ETC con «${q}». ${NOT_FOUND}` }
+      return { ok: false, error: 'Para buscar por nombre necesito la clave de Claude (en Ajustes). Mientras tanto, busca el valor por su ISIN.' }
+    }
     const candidates: Candidate[] = groups.map((g) => ({
       id: g.figi,
       name: g.rows[0].name ?? '',
       type: g.rows[0].securityType ?? '',
       tickers: [...new Set(g.rows.map((r) => `${r.exchCode}:${r.ticker}`))].slice(0, 6)
     }))
-    const isins = await proposeIsins(q, candidates)
-    if (!isins) return { ok: false, error: `No he podido completar la búsqueda por nombre. ${NOT_FOUND}` }
-    const proposed = groups.filter((g) => isins.has(g.figi))
-    const mapped = await mapIsins(proposed.map((g) => isins.get(g.figi)!))
-    // Comprobación: el ISIN que propone Claude tiene que llevar al mismo valor.
-    const options = proposed
-      .map((g) => {
-        const isin = isins.get(g.figi)!
-        const rows = mapped.get(isin) ?? []
-        return rows.some((r) => r.shareClassFIGI === g.figi) ? toSecurity(isin, g.figi, rows) : null
-      })
-      .filter((o): o is FigiSecurity => o !== null)
-    // Un mismo ISIN no se repite.
-    const unique = options.filter((o, i) => options.findIndex((x) => x.isin === o.isin) === i)
+    const proposal = await proposeIsins(q, candidates)
+    if (!proposal) return { ok: false, error: `No he podido completar la búsqueda por nombre. ${NOT_FOUND}` }
+    const proposed = groups.filter((g) => proposal.byId.has(g.figi))
+    const mapped = await mapIsins([...proposal.direct, ...proposed.map((g) => proposal.byId.get(g.figi)!)])
+    const options: FigiSecurity[] = []
+    // Primero lo que Claude cree que busca el usuario: vale si OpenFIGI encuentra ese ISIN.
+    for (const isin of proposal.direct) {
+      const rows = mapped.get(isin) ?? []
+      const group = groupByShareClass(rows)[0]
+      const option = group ? toSecurity(isin, group.figi, rows) : null
+      if (option) options.push(option)
+    }
+    // Después, los candidatos de OpenFIGI cuyo ISIN propuesto lleva al mismo valor.
+    for (const g of proposed) {
+      const isin = proposal.byId.get(g.figi)!
+      const rows = mapped.get(isin) ?? []
+      const option = rows.some((r) => r.shareClassFIGI === g.figi) ? toSecurity(isin, g.figi, rows) : null
+      if (option) options.push(option)
+    }
+    // Un mismo valor no se repite.
+    const unique = options.filter((o, i) => options.findIndex((x) => x.isin === o.isin || x.figi === o.figi) === i)
     if (unique.length === 0) return { ok: false, error: `No encuentro «${q}» con su ISIN comprobado. ${NOT_FOUND}` }
     return { ok: true, options: unique }
   } catch (err) {

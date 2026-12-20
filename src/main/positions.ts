@@ -183,6 +183,11 @@ function isin(value: unknown): string | null {
   return v
 }
 
+// Símbolo de Yahoo vacío: valor sin fuente de precio (desde la 0.1.43).
+function optionalTicker(value: unknown): string {
+  return value === '' || value === null || value === undefined ? '' : tickerText(value)
+}
+
 function tickerText(value: unknown): string {
   const t = text(value, 'el ticker', 20).toUpperCase()
   if (!/^[A-Z0-9.\-=^]{1,20}$/.test(t)) throw new UserError('Ticker no válido.')
@@ -260,7 +265,8 @@ const money = (n: number, c: string): string =>
 // --- Operaciones ---
 
 function buy(input: BuyInput): PositionsFile {
-  const ticker = tickerText(input.ticker)
+  // Un valor ya en seguimiento puede no tener fuente de precio (ticker vacío).
+  const ticker = input.securityId ? optionalTicker(input.ticker) : tickerText(input.ticker)
   const exchange = text(input.exchange ?? '', 'la bolsa', 40)
   const code = isin(input.isin)
   const data = load()
@@ -630,11 +636,11 @@ const currencyText = (v: unknown): string | null => (typeof v === 'string' && /^
 function addSecurity(input: SecurityInput): PositionsFile {
   const data = load()
   const code = requiredIsin(input?.isin)
-  const ticker = tickerText(input.ticker)
+  const ticker = optionalTicker(input.ticker)
   const exchange = text(input.exchange ?? '', 'la bolsa', 40)
   const existing = data.securities.find((s) => s.isin === code)
   if (existing) throw new UserError(`${existing.name || existing.ticker} ya está en tus valores.`)
-  if (data.securities.some((s) => s.ticker === ticker && s.exchange.toLowerCase() === exchange.toLowerCase())) {
+  if (ticker && data.securities.some((s) => s.ticker === ticker && s.exchange.toLowerCase() === exchange.toLowerCase())) {
     throw new UserError(`Ya hay otro valor con el ticker ${ticker}.`)
   }
   const security: Security = {
@@ -650,7 +656,8 @@ function addSecurity(input: SecurityInput): PositionsFile {
     listingFigi: figiText(input.listingFigi),
     exchCode: typeof input.exchCode === 'string' && /^[A-Z0-9]{2,4}$/.test(input.exchCode) ? input.exchCode : null,
     currency: currencyText(input.currency),
-    priceSource: 'yahoo'
+    priceSource: 'yahoo',
+    priceStatus: !ticker ? 'none' : (['exact', 'approx', 'manual'] as const).find((x) => x === input.priceStatus) ?? 'approx'
   }
   if (security.figi && data.securities.some((s) => s.figi === security.figi)) {
     throw new UserError(`${security.name || security.ticker} ya está en tus valores.`)
@@ -667,14 +674,14 @@ function updateSecurity(securityId: string, patch: SecurityPatch, data = load())
   const security = findSecurity(data, securityId)
   const position = positionOf(data, security.id)
   const changes: string[] = []
-  const nextTicker = patch.ticker !== undefined ? tickerText(patch.ticker) : security.ticker
+  const nextTicker = patch.ticker !== undefined ? optionalTicker(patch.ticker) : security.ticker
   const nextExchange = patch.exchange !== undefined ? text(patch.exchange, 'la bolsa', 40) : security.exchange
   if (nextTicker !== security.ticker || nextExchange !== security.exchange) {
-    const clash = data.securities.find(
+    const clash = nextTicker && data.securities.find(
       (s) => s.id !== security.id && s.ticker === nextTicker && s.exchange.toLowerCase() === nextExchange.toLowerCase()
     )
     if (clash) throw new UserError(`Ya hay otro valor con ${nextTicker}.`)
-    if (nextTicker !== security.ticker) changes.push(`fuente del precio ${security.ticker} → ${nextTicker}`)
+    if (nextTicker !== security.ticker) changes.push(`fuente del precio ${security.ticker || 'ninguna'} → ${nextTicker || 'ninguna'}`)
     if (nextExchange !== security.exchange) changes.push(`bolsa ${security.exchange || '—'} → ${nextExchange || '—'}`)
     if (nextTicker !== security.ticker) {
       // Cambiada a mano, la fuente del precio ya no es la cotización elegida en OpenFIGI.
@@ -682,6 +689,7 @@ function updateSecurity(securityId: string, patch: SecurityPatch, data = load())
       security.exchCode = null
       security.currency = currencyText(patch.currency)
       security.priceSource = 'yahoo'
+      security.priceStatus = nextTicker ? 'manual' : 'none'
     }
     security.ticker = nextTicker
     security.exchange = nextExchange
@@ -881,7 +889,8 @@ const securityV7 = (s: any): boolean =>
   (s.kind === null || ['stock', 'etf', 'etc'].includes(s.kind)) && typeof s.hidden === 'boolean' && str(s.createdAt) &&
   // Campos opcionales desde la 0.1.42.
   ['figi', 'listingFigi', 'exchCode', 'currency'].every((k) => s[k] === undefined || s[k] === null || str(s[k])) &&
-  (s.priceSource === undefined || s.priceSource === 'yahoo')
+  (s.priceSource === undefined || s.priceSource === 'yahoo') &&
+  (s.priceStatus === undefined || ['exact', 'approx', 'none', 'manual'].includes(s.priceStatus))
 
 function isPositionsFile(x: unknown): x is PositionsFile {
   const f = x as PositionsFile

@@ -42,7 +42,7 @@ PositionsFile
 | --- | --- | --- |
 | `id` | texto (UUID) | Identificador |
 | `isin` | texto o `null` | Código ISIN en mayúsculas, validado con su dígito de control y único. `null` («ISIN pendiente») solo en valores que vienen de posiciones antiguas sin ISIN |
-| `ticker` | texto | Fuente del precio: símbolo de Yahoo Finance, en mayúsculas (`TSLA`, `SAP.DE`); el de la bolsa elegida salvo que se cambie a mano |
+| `ticker` | texto | Fuente del precio: símbolo de Yahoo Finance, en mayúsculas (`TSLA`, `SAP.DE`); el de la bolsa elegida (o el de otra del país, si es aproximado) salvo que se cambie a mano. Vacío desde la 0.1.43 si el valor no tiene fuente de precio |
 | `exchange` | texto | Bolsa, con nombre legible desde la 0.1.41 («Nasdaq», «Xetra»; antes, tal como la daba Yahoo). Ticker y bolsa no se repiten entre valores |
 | `name` | texto | Nombre del valor |
 | `kind` | `stock`, `etf`, `etc` o `null` | Acción, ETF o ETC; `null` si no se sabe (valores creados al convertir posiciones antiguas) |
@@ -53,12 +53,13 @@ PositionsFile
 | `exchCode` | texto o `null`, opcional | Código de bolsa de OpenFIGI (Bloomberg) de esa cotización: `GY`, `LN`, `UW`… |
 | `currency` | texto o `null`, opcional | Divisa de origen de la cotización tal como la da la fuente del precio, con sus mayúsculas: `GBp` (peniques) no es `GBP` |
 | `priceSource` | `yahoo`, opcional | De dónde sale el precio; el símbolo es `ticker`. Nunca identifica el valor |
+| `priceStatus` | `exact`, `approx`, `none` o `manual`, opcional | Fiabilidad de la fuente del precio (desde la 0.1.43): misma bolsa con precio reciente; otra bolsa del país o dato antiguo; sin precio (`ticker` vacío); símbolo escrito a mano |
 
-Los cinco campos opcionales existen desde la 0.1.42 y solo en los valores añadidos con «Añadir
+Los cinco primeros campos opcionales existen desde la 0.1.42 (`priceStatus`, desde la 0.1.43) y solo en los valores añadidos con «Añadir
 valor» (OpenFIGI). En los demás faltan o son `null`, y el precio sale igualmente de Yahoo con
 `ticker`. No cambian la versión del fichero: una versión anterior de la app los ignora. Al cambiar
-`ticker` a mano se vacían `listingFigi` y `exchCode`, `currency` pasa a ser la del nuevo símbolo y
-`priceSource` queda en `yahoo`; al cambiar el ISIN se vacían `figi`, `listingFigi` y `exchCode`.
+`ticker` a mano se vacían `listingFigi` y `exchCode`, `currency` pasa a ser la del nuevo símbolo,
+`priceSource` queda en `yahoo` y `priceStatus` pasa a `manual` (o `none` si se deja vacío); al cambiar el ISIN se vacían `figi`, `listingFigi` y `exchCode`.
 
 Un valor sin posición no tiene operaciones y se puede eliminar.
 

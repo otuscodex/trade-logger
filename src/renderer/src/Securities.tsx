@@ -19,7 +19,7 @@ import {
   type SecurityPatch
 } from '../../shared/positions'
 import { marketName, type DetailsResult, type PriceQuote, type PricesState, type SecurityMatch } from '../../shared/prices'
-import { COUNTRY_NAME, exchangeInfo, PRICE_PROVIDER_LABEL, type FigiCountry, type FigiListing, type FigiSecurity } from '../../shared/markets'
+import { COUNTRY_NAME, exchangeInfo, PRICE_PROVIDER_LABEL, type FigiCountry, type FigiListing, type FigiSecurity, type PriceQuoteLite, type PriceStatus, type ResolvedListing } from '../../shared/markets'
 import type { HistoryResult } from '../../shared/history'
 import { Alert, Badge, Button, Card, Dialog, Field } from './components/ui'
 import { H, PAD, niceTicks, t, useWidth } from './EvolutionChart'
@@ -138,7 +138,7 @@ export function SecurityList({
                   <td>
                     <div className="ticker">{s.name || s.ticker}</div>
                     <div className="muted small">
-                      {s.ticker} · {s.isin ?? <Badge tone="warning">ISIN pendiente</Badge>}
+                      {s.ticker || 'sin fuente de precio'} · {s.isin ?? <Badge tone="warning">ISIN pendiente</Badge>}
                       {s.hidden && <> <Badge>Oculto</Badge></>}
                     </div>
                   </td>
@@ -162,6 +162,13 @@ export function SecurityList({
 
 // ---------- Detalle ----------
 
+const PRICE_STATUS_LABEL: Record<PriceStatus, string> = {
+  exact: 'exacto: misma bolsa',
+  approx: 'aproximado',
+  none: 'sin precio',
+  manual: 'elegido a mano'
+}
+
 
 export function SecurityDetail({
   data, security: s, prices, onBack, onEdit, onBuy, onOpenPosition, onHide, onShow, onDelete
@@ -180,7 +187,8 @@ export function SecurityDetail({
   const [details, setDetails] = useState<DetailsResult | null>(null)
   useEffect(() => {
     setDetails(null)
-    window.trades.getDetails(s.ticker).then(setDetails)
+    if (s.ticker) window.trades.getDetails(s.ticker).then(setDetails)
+    else setDetails({ ok: false, error: 'Este valor no tiene fuente de precio. Elige una en «Editar valor» (símbolo de Yahoo Finance).' })
   }, [s.ticker])
 
   const position = positionOf(data, s.id)
@@ -241,14 +249,17 @@ export function SecurityDetail({
       </div>
 
       <p className="muted small source-note">
-        Precio de {PRICE_PROVIDER_LABEL[s.priceSource ?? 'yahoo']} · {s.ticker}
-        {s.exchCode && exchangeInfo(s.exchCode) ? ` · ${COUNTRY_NAME[exchangeInfo(s.exchCode)!.country]}` : ''}
-        {s.currency ? ` · cotiza en ${s.currency}` : ''}
+        Bolsa: {s.exchange || '—'}{s.exchCode && s.exchCode !== s.exchange ? ` (${s.exchCode}${exchangeInfo(s.exchCode) ? `, ${COUNTRY_NAME[exchangeInfo(s.exchCode)!.country]}` : ''})` : ''}
         {s.figi ? ` · FIGI ${s.figi}` : ''}
+        <br />
+        {s.ticker ? <>Precio de {PRICE_PROVIDER_LABEL[s.priceSource ?? 'yahoo']} · {s.ticker}</> : 'Sin fuente de precio'}
+        {s.priceStatus && s.priceStatus !== 'none' ? ` · ${PRICE_STATUS_LABEL[s.priceStatus]}` : ''}
+        {s.priceStatus === 'approx' && d?.market && d.market !== s.exchange ? ` (de ${d.market}, no de ${s.exchange})` : ''}
+        {s.currency ? ` · cotiza en ${s.currency}` : ''}
         {d?.fx ? <><br />Por comodidad, la app lo pasa todo a euros: cambio de {PRICE_PROVIDER_LABEL.yahoo} ({d.fx.symbol}), 1 {d.currency} = {d.fx.rate.toLocaleString('es-ES', { maximumFractionDigits: 4 })} €{d.fx.time ? `, dato de ${new Date(d.fx.time).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : ''}.</> : null}
       </p>
 
-      <SecurityChart ticker={s.ticker} />
+      {s.ticker ? <SecurityChart ticker={s.ticker} /> : null}
     </div>
   )
 }
@@ -479,16 +490,20 @@ function SearchResults({ options, onPick }: { options: FigiSecurity[]; onPick: (
 
 // Precio de una cotización, con su equivalente en euros. Si el dato tiene más de 4 días (bolsas con
 // poca negociación, que Yahoo a veces da desfasadas), se dice de cuándo es.
-const quoteLine = (q: PriceQuote): string => {
-  const eur = q.currency === 'EUR' ? null : q.eurPrice ?? null
+const quoteLine = (q: PriceQuoteLite): string => {
+  const eur = q.currency === 'EUR' ? null : q.eurPrice
   const old = q.marketTime && Date.now() - new Date(q.marketTime).getTime() > 4 * 86400000 ? ` · dato del ${formatDate(q.marketTime.slice(0, 10))}` : ''
   return `${formatMoney(q.price, q.currency)}${eur !== null ? ` (≈ ${formatMoney(Math.round(eur * 100) / 100, 'EUR')})` : ''}${old}`
 }
 
 type Pick = { country: FigiCountry; listing: FigiListing }
+type Source = { quote: PriceQuoteLite | null; status: PriceStatus }
+
+const listingLabel = (l: FigiListing): string => (l.market === l.exchCode ? `${l.exchCode} · ${l.ticker}` : `${l.market} (${l.exchCode}) · ${l.ticker}`)
 
 // Añadir valor, asistido: se busca por nombre o ISIN, se pulsa el valor y la app propone la bolsa
-// principal del país del ISIN. Con «Cambiar» se elige otro país y una bolsa de ese país.
+// principal del país del ISIN con su fuente de precio en Yahoo (exacta, aproximada o ninguna). Con
+// «Cambiar» se elige otro país y cualquiera de las bolsas que da OpenFIGI.
 export function AddSecurityDialog({
   error, initialQuery, fromAssistant, onClose, onSubmit
 }: {
@@ -502,9 +517,11 @@ export function AddSecurityDialog({
   const [options, setOptions] = useState<FigiSecurity[] | null>(null)
   const [busy, setBusy] = useState<'search' | 'pick' | null>(null)
   const [option, setOption] = useState<FigiSecurity | null>(null)
-  const [quotes, setQuotes] = useState<Record<string, PriceQuote>>({})
   const [pick, setPick] = useState<Pick | null>(null)
+  const [resolved, setResolved] = useState<ResolvedListing | null>(null)
+  const [source, setSource] = useState<Source | null>(null)
   const [changing, setChanging] = useState(false)
+  const [manual, setManual] = useState('')
   const [kind, setKind] = useState<SecurityKind | ''>('')
   const [local, setLocal] = useState<string | null>(null)
 
@@ -526,52 +543,108 @@ export function AddSecurityDialog({
     if (initialQuery?.trim()) search(initialQuery)
   }, [])
 
-  // Al elegir el valor se piden a Yahoo los precios de todas sus cotizaciones: solo se ofrecen las
-  // que tienen precio. Se propone la primera del primer país (el del ISIN o, si no, uno en euros).
+  const resolve = async (o: FigiSecurity, p: Pick): Promise<ResolvedListing | null> => {
+    const r = await window.trades.resolveListing({
+      isin: o.isin, name: o.name, exchCode: p.listing.exchCode, market: p.listing.market,
+      fallbackSymbol: p.listing.fallbackSymbol,
+      siblings: p.country.listings.map((l) => l.fallbackSymbol).filter((x): x is string => !!x)
+    })
+    if (!r.ok) {
+      setLocal(r.error)
+      return null
+    }
+    return r.resolved
+  }
+
+  const apply = (p: Pick, r: ResolvedListing): void => {
+    setPick(p)
+    setResolved(r)
+    setSource({ quote: r.quote, status: r.status })
+    setManual('')
+  }
+
+  // Al elegir el valor se propone la principal del primer país (el del ISIN o, si no, uno en euros)
+  // con precio. Si el precio sale de otra bolsa del mismo país, se propone esa bolsa; si el país no
+  // tiene ninguna con precio, se prueba el siguiente.
   const choose = async (o: FigiSecurity): Promise<void> => {
     setLocal(null)
     setOption(o)
     setPick(null)
+    setResolved(null)
+    setSource(null)
     setChanging(false)
     setKind(o.kind ?? '')
     setBusy('pick')
-    const r = await window.trades.getQuotes(o.countries.flatMap((c) => c.listings.map((l) => l.symbol)))
+    let first: { p: Pick; r: ResolvedListing } | null = null
+    for (const country of o.countries.slice(0, 4)) {
+      const p = { country, listing: country.listings[0] }
+      const r = await resolve(o, p)
+      if (!r) break
+      first ??= { p, r }
+      if (r.status === 'approx' && r.quote) {
+        const better = country.listings.find((l) => l.fallbackSymbol === r.quote!.symbol)
+        const rb = better ? await resolve(o, { country, listing: better }) : null
+        if (better && rb?.status === 'exact') { first = { p: { country, listing: better }, r: rb }; break }
+      }
+      if (r.status !== 'none') { first = { p, r }; break }
+    }
+    setBusy(null)
+    if (first) apply(first.p, first.r)
+  }
+
+  const pickListing = async (p: Pick): Promise<void> => {
+    if (!option) return
+    setLocal(null)
+    setPick(p)
+    setResolved(null)
+    setSource(null)
+    setBusy('pick')
+    const r = await resolve(option, p)
+    setBusy(null)
+    if (r) apply(p, r)
+  }
+
+  const useManual = async (): Promise<void> => {
+    const s = manual.trim().toUpperCase()
+    if (!s) return
+    setBusy('pick')
+    const r = await window.trades.lookupTicker(s)
     setBusy(null)
     if (!r.ok) return setLocal(r.error)
-    const map = Object.fromEntries(r.quotes.map((q) => [q.symbol.toUpperCase(), q]))
-    setQuotes(map)
-    for (const country of o.countries) {
-      const listing = country.listings.find((l) => map[l.symbol])
-      if (listing) return setPick({ country, listing })
-    }
-    setLocal('Yahoo Finance no da precio de este valor en ninguna de sus bolsas.')
+    const q = r.quote
+    setLocal(null)
+    setSource({
+      status: 'manual',
+      quote: {
+        symbol: q.symbol.toUpperCase(), name: q.name, market: marketName(null, q.exchange), currency: q.currency,
+        quoteCurrency: q.quoteCurrency ?? q.currency, price: q.price, eurPrice: q.currency === 'EUR' ? q.price : q.eurPrice ?? null, marketTime: q.marketTime
+      }
+    })
   }
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!option || !pick) return setLocal('Busca el valor y elige la bolsa.')
+    if (!option || !pick || !source) return setLocal('Busca el valor y elige la bolsa.')
     if (!kind) return setLocal('Elige el tipo de valor.')
-    const q = quotes[pick.listing.symbol]
     setLocal(null)
     await onSubmit({
       isin: option.isin,
       figi: option.figi,
       listingFigi: pick.listing.figi,
       exchCode: pick.listing.exchCode,
-      ticker: q?.symbol ?? pick.listing.symbol,
-      exchange: marketOf(pick.listing),
-      name: q?.name || option.name,
-      currency: q?.quoteCurrency ?? q?.currency ?? null,
+      ticker: source.quote?.symbol ?? '',
+      exchange: source.status === 'exact' && pick.country.country === 'US' ? source.quote!.market : pick.listing.market,
+      name: source.quote && (source.status === 'exact' || source.status === 'approx') ? source.quote.name || option.name : option.name,
+      currency: source.quote?.quoteCurrency ?? null,
+      priceStatus: source.status,
       kind
     })
   }
 
   const message = local ?? error
-  const priced = (c: FigiCountry): FigiListing[] => c.listings.filter((l) => quotes[l.symbol])
-  const countries = option ? option.countries.filter((c) => priced(c).length > 0) : []
-  const current = pick ? quotes[pick.listing.symbol] : null
-  // En EE. UU. todas las bolsas dan el mismo símbolo: el nombre de la bolsa principal lo da Yahoo.
-  const marketOf = (l: FigiListing): string => (exchangeInfo(l.exchCode)?.country === 'US' ? marketName(null, quotes[l.symbol]?.exchange) || l.market : l.market)
+  const q = source?.quote ?? null
+  const alternatives = resolved ? [...(resolved.quote && source?.quote?.symbol !== resolved.quote.symbol ? [resolved.quote] : []), ...resolved.alternatives]
+    .filter((a, i, all) => a.symbol !== q?.symbol && all.findIndex((x) => x.symbol === a.symbol) === i) : []
   return (
     <form onSubmit={submit}>
       <Dialog
@@ -581,7 +654,7 @@ export function AddSecurityDialog({
         footer={
           <>
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={!pick || !kind}>Añadir valor</Button>
+            <Button type="submit" disabled={!source || !kind || busy !== null}>Añadir valor</Button>
           </>
         }
       >
@@ -594,7 +667,7 @@ export function AddSecurityDialog({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }}
             autoFocus
-            placeholder="Tesla, iShares Core MSCI World… o su ISIN"
+            placeholder="Tesla, TSMC, iShares Core MSCI World… o su ISIN"
             maxLength={60}
             aria-label="Nombre o ISIN del valor"
           />
@@ -609,39 +682,62 @@ export function AddSecurityDialog({
             <div className="found">
               <CheckCircle2 size={16} className="step-icon ok" />
               <span>
-                <strong>{current?.name || option.name}</strong> · {option.isin} · {option.typeLabel}
+                <strong>{option.name}</strong> · {option.isin} · {option.typeLabel}
                 <br />
                 <span className="muted small">FIGI {option.figi}</span>
               </span>
             </div>
-            {busy === 'pick' && <p className="muted small"><Loader2 size={14} className="spin" /> Consultando los precios de sus bolsas…</p>}
-            {pick && current && (
+            {pick && (
               <div className="listing-pick">
                 <div>
                   <span className="muted small">Bolsa</span>
-                  <div><strong>{marketOf(pick.listing)}</strong> ({pick.country.name}) · {quoteLine(current)}</div>
-                  <div className="muted small">Precio de {PRICE_PROVIDER_LABEL.yahoo} · {current.symbol} · en {current.quoteCurrency ?? current.currency}</div>
+                  <div><strong>{pick.listing.market}</strong>{pick.listing.market !== pick.listing.exchCode ? ` (${pick.listing.exchCode})` : ''} · {pick.country.name} · ticker {pick.listing.ticker}</div>
+                  {busy === 'pick' && <div className="muted small"><Loader2 size={14} className="spin" /> Buscando su precio en Yahoo Finance…</div>}
+                  {busy !== 'pick' && source && (
+                    <div className={`price-source ${source.status}`}>
+                      {source.status === 'exact' && q && <><CheckCircle2 size={14} /> Precio de Yahoo Finance · {q.symbol} · {quoteLine(q)}</>}
+                      {source.status === 'approx' && q && <><TriangleAlert size={14} /> Aproximado: {source.quote === resolved?.quote && resolved?.note ? resolved.note : `precio de ${q.market} en lugar de ${pick.listing.market}.`} Yahoo Finance · {q.symbol} · {quoteLine(q)}</>}
+                      {source.status === 'manual' && q && <><CheckCircle2 size={14} /> Precio de Yahoo Finance · {q.symbol} (elegido por ti) · {quoteLine(q)}</>}
+                      {source.status === 'none' && <><TriangleAlert size={14} /> Sin fuente de precio{resolved?.note ? `: ${resolved.note}` : '.'} El valor se añade igual; puedes elegir otra fuente o escribir el símbolo de Yahoo.</>}
+                    </div>
+                  )}
                 </div>
-                {!changing && (countries.length > 1 || priced(pick.country).length > 1) && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setChanging(true)}>Cambiar</Button>
-                )}
+                {!changing && <Button type="button" variant="ghost" size="sm" onClick={() => setChanging(true)}>Cambiar</Button>}
+              </div>
+            )}
+            {pick && busy !== 'pick' && source && source.status !== 'exact' && (alternatives.length > 0 || source.status === 'none') && (
+              <div className="matches">
+                {alternatives.length > 0 && <>
+                  <div className="muted small">Otras fuentes de precio:</div>
+                  <div className="chips">
+                    {alternatives.map((a) => (
+                      <button key={a.symbol} type="button" className="chip" onClick={() => setSource({ quote: a, status: 'approx' })}>
+                        {a.market} · {a.symbol} · {quoteLine(a)}
+                      </button>
+                    ))}
+                  </div>
+                </>}
+                <div className="input-with-action">
+                  <input className="input" value={manual} onChange={(e) => setManual(e.target.value.toUpperCase())} placeholder="Símbolo de Yahoo, por ejemplo SUZB3.SA" maxLength={20} aria-label="Símbolo de Yahoo Finance" />
+                  <Button type="button" variant="secondary" size="sm" onClick={useManual} disabled={!manual.trim() || busy !== null}>Usar</Button>
+                </div>
               </div>
             )}
             {pick && changing && (
               <div className="matches">
                 <Field label="País">
                   <select className="input" value={pick.country.country} onChange={(e) => {
-                    const c = countries.find((x) => x.country === e.target.value)
-                    if (c) setPick({ country: c, listing: priced(c)[0] })
+                    const c = option.countries.find((x) => x.country === e.target.value)
+                    if (c) pickListing({ country: c, listing: c.listings[0] })
                   }}>
-                    {countries.map((c) => <option key={c.country} value={c.country}>{c.name}</option>)}
+                    {option.countries.map((c) => <option key={c.country} value={c.country}>{c.name} ({c.listings.length})</option>)}
                   </select>
                 </Field>
-                <div className="muted small">Bolsas de {pick.country.name}:</div>
-                <div className="chips">
-                  {priced(pick.country).map((l) => (
-                    <button key={l.symbol} type="button" className={`chip ${l.symbol === pick.listing.symbol ? 'active' : ''}`} onClick={() => setPick({ country: pick.country, listing: l })}>
-                      {marketOf(l)} · {l.symbol} · {quoteLine(quotes[l.symbol])}
+                <div className="muted small">Bolsas de {pick.country.name} según OpenFIGI (código de Bloomberg y ticker):</div>
+                <div className="chips chips-scroll">
+                  {pick.country.listings.map((l) => (
+                    <button key={`${l.exchCode}:${l.ticker}`} type="button" className={`chip ${l === pick.listing ? 'active' : ''}`} onClick={() => pickListing({ country: pick.country, listing: l })} disabled={busy !== null}>
+                      {listingLabel(l)}
                     </button>
                   ))}
                 </div>
@@ -681,7 +777,7 @@ export function EditSecurityDialog({
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!picker.ticker.trim()) return setLocal('Falta el ticker.')
+    if (!picker.ticker.trim() && s.ticker) return setLocal('Falta el símbolo de Yahoo.')
     if (s.isin && !isin.trim()) return setLocal('El ISIN es obligatorio.')
     if (isin.trim() && !isValidIsin(isin)) return setLocal(ISIN_ERROR)
     setLocal(null)
