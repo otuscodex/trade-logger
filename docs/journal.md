@@ -781,3 +781,38 @@ ISIN con Tesla (Nasdaq, y cambio a Xetra) y el MSCI World (Xetra, con Frankfurt 
 2023), comprobando lo guardado en `positions.json`. La búsqueda por nombre se probó solo en la parte
 de OpenFIGI (agrupado por valor), sin clave de Claude en el entorno de pruebas.
 
+## 2026-12-20 · Más valores y fuente de precio comprobada (0.1.43)
+
+Al probar la 0.1.42, el propietario vio que «tsmc» no encontraba nada y que Suzano no ofrecía Brasil.
+
+**Causas.** La búsqueda por texto de OpenFIGI solo encuentra el nombre como lo escribe Bloomberg
+(«TAIWAN SEMICONDUCTOR MANUFAC») o el ticker: «tsmc» solo coincidía con futuros de Taiwán. Y la app
+descartaba las bolsas que no estaban en su tabla (Brasil, Taiwán…); además, OpenFIGI da a veces el
+código con su descripción («TT (Taiwan Stock Exchange)»), que no se reconocía.
+
+**Decisiones (acordadas con el propietario).**
+- Se muestran todas las bolsas que da OpenFIGI, con su código limpio; las que no están en la tabla
+  van a «Otras bolsas» con su código y su ticker. La tabla queda como ayuda (país, nombre, orden y
+  símbolo de respaldo) y se amplía a unas 60 bolsas (Brasil, México, Argentina, Chile, Taiwán, Corea,
+  India, China, Singapur, Sudáfrica, Israel, Polonia, Nueva Zelanda, Grecia, Turquía). Berlín no
+  está porque Yahoo no la da.
+- En la búsqueda por nombre, Claude devuelve además hasta 4 ISIN de lo que el usuario probablemente
+  busca (`direct`), que valen si OpenFIGI los encuentra. Los candidatos de OpenFIGI bajan de 8 a 6
+  y `mapIsins` consulta de 10 en 10.
+- Se sigue con Yahoo para los precios. El símbolo de Yahoo de la bolsa elegida se busca con el ISIN
+  en Yahoo y con el ticker de OpenFIGI más el sufijo de la tabla, y se comprueba (bolsa por sufijo,
+  nombre si no viene del ISIN y precio de 7 días como mucho): exacto, aproximado (otra bolsa del
+  país o dato antiguo, con aviso y alternativas) o sin precio (el valor se añade igual con `ticker`
+  vacío). También se puede escribir el símbolo a mano. Se guarda en `priceStatus`.
+- La gráfica usa el par inverso (`EURTWD=X`) cuando Yahoo no tiene histórico del par directo
+  (`TWDEUR=X`).
+
+**Cómo.** `src/main/priceSource.ts` (nuevo, IPC `securities:resolve-listing`), `countriesOf` y
+`cleanExchCode` en `src/shared/markets.ts`, `src/main/securitySearch.ts` y `AddSecurityDialog` y
+`SecurityDetail` en `src/renderer/src/Securities.tsx`. Probado en la app (Electron) contra OpenFIGI y
+Yahoo reales: Suzano por ISIN propone B3 São Paulo (SUZB3.SA, exacto); TSMC por ISIN propone la Bolsa
+de Taiwán (2330.TW, exacto, con gráfica en euros); MSCI World en Frankfurt queda aproximado con el
+precio de Xetra; Tesla en una plataforma sin precio (`EO`) se añade sin fuente de precio, con Nasdaq
+como alternativa. La parte de Claude de la búsqueda por nombre no se pudo probar (sin clave en el
+entorno de pruebas).
+

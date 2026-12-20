@@ -103,6 +103,9 @@ export interface Security {
   exchCode?: string | null // código de bolsa de OpenFIGI de esa cotización («GY» = Xetra)
   currency?: string | null // divisa de origen de la cotización, tal como la da la fuente (GBp ≠ GBP)
   priceSource?: 'yahoo' // de dónde sale el precio; el símbolo es `ticker`. Nunca identifica el valor
+  // Desde la 0.1.43: cómo de fiable es la fuente del precio (ver `PriceStatus` en markets.ts). Con
+  // 'none', `ticker` está vacío: el valor no tiene precio hasta que se le dé un símbolo.
+  priceStatus?: 'exact' | 'approx' | 'none' | 'manual'
 }
 
 export interface Position {
@@ -213,6 +216,7 @@ export interface SecurityInput {
   listingFigi?: string | null
   exchCode?: string | null
   currency?: string | null
+  priceStatus?: 'exact' | 'approx' | 'none' | 'manual'
 }
 
 export interface SecurityPatch extends PositionPatch {

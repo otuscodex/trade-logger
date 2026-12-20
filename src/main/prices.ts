@@ -121,7 +121,7 @@ async function refresh(symbols: string[]): Promise<PricesState> {
 
 // Cotizaciones de varios símbolos a la vez (las cotizaciones de un valor al añadirlo). Solo
 // devuelve las que Yahoo conoce; se guardan en la caché.
-async function quotes(symbols: string[]): Promise<{ ok: true; quotes: PriceQuote[] } | { ok: false; error: string }> {
+export async function quotes(symbols: string[]): Promise<{ ok: true; quotes: PriceQuote[] } | { ok: false; error: string }> {
   const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9.\-=^]{1,20}$/.test(s)))].slice(0, 60)
   if (wanted.length === 0) return { ok: true, quotes: [] }
   try {
@@ -282,7 +282,12 @@ async function history(symbol: string, from: string, target = 'EUR', step: unkno
       // El cambio se pide unos días antes, para tener dato también el primer día.
       const fxStart = new Date(start)
       fxStart.setUTCDate(fxStart.getUTCDate() - 7)
-      const fx = closes(await chart(`${currency}EUR=X`, fxStart))
+      let fx = closes(await chart(`${currency}EUR=X`, fxStart))
+      // Yahoo no tiene histórico de algunos pares (TWDEUR=X): se usa el inverso (EURTWD=X).
+      if (fx.length < 2) {
+        const inverse = closes(await chart(`EUR${currency}=X`, fxStart)).filter((p) => p.close > 0)
+        if (inverse.length >= 2) fx = inverse.map((p) => ({ date: p.date, close: 1 / p.close }))
+      }
       if (fx.length === 0) return { ok: true, currency, points }
       let i = 0
       let rate: number | null = null

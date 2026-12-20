@@ -4,7 +4,8 @@ import type { PositionsResult } from '../main/positions'
 import type { BuyInput, DividendInput, LotPatch, PositionPatch, SellInput, SplitInput, CapitalReturnInput, SecurityInput, SecurityPatch } from '../shared/positions'
 import type { InterpretResult, KeyStatus, SaveKeyResult } from '../shared/assistant'
 import type { DetailsResult, LookupResult, PricesState, QuotesResult, RateResult, SearchResult } from '../shared/prices'
-import type { FigiSearchResult } from '../shared/markets'
+import type { FigiSearchResult, ResolveResult } from '../shared/markets'
+import type { ResolveInput } from '../main/priceSource'
 import type { AppSettings, SettingsPatch } from '../shared/settings'
 import type { DataFileView } from '../shared/dev'
 import type { HistoryResult } from '../shared/history'
@@ -53,6 +54,7 @@ const api = {
   usePrimaryMarkets: (): Promise<PositionsResult | null> => ipcRenderer.invoke('securities:use-primary-markets'),
   searchByName: (query: string): Promise<FigiSearchResult> => ipcRenderer.invoke('securities:search-name', query),
   getQuotes: (symbols: string[]): Promise<QuotesResult> => ipcRenderer.invoke('prices:quotes', symbols),
+  resolveListing: (input: ResolveInput): Promise<ResolveResult> => ipcRenderer.invoke('securities:resolve-listing', input),
   getDetails: (symbol: string): Promise<DetailsResult> => ipcRenderer.invoke('prices:details', symbol),
   addSecurity: (input: SecurityInput): Promise<PositionsResult> => ipcRenderer.invoke('securities:add', input),
   updateSecurity: (securityId: string, patch: SecurityPatch): Promise<PositionsResult> =>

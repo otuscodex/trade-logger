@@ -6,6 +6,15 @@ Qué cambia en cada versión publicada de Trade Logger.
 
 Ya disponible en Trade Logger Beta.
 
+- **Encuentra más valores.** Ya puedes buscar por abreviaturas y marcas, como «TSMC», «LVMH» o
+  «Google». Además se muestran todas las bolsas en las que cotiza un valor, también las de Brasil,
+  Taiwán, México, Corea, India o China, y las que la app no conoce aparecen con su código.
+
+- **Precio más fiable.** Al elegir la bolsa, la app te dice si el precio es exacto (de esa misma
+  bolsa) o aproximado (por ejemplo, «se usa el de Xetra» si Yahoo no tiene Frankfurt al día), y te
+  deja elegir otra fuente o escribir el símbolo. Si no hay precio, el valor se añade igual y se lo
+  puedes poner después.
+
 - **Valores mejor identificados.** «Añadir valor» busca ahora en OpenFIGI, el catálogo gratuito de
   Bloomberg. Escribe el ISIN y sale el valor directamente; escribe el nombre y verás cada valor una
   sola vez (los ADR, aparte). Al elegirlo, la app propone la bolsa principal de su país con su

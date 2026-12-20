@@ -51,15 +51,17 @@ function toRow(x: Record<string, unknown>): FigiRow | null {
 const rows = (data: unknown): FigiRow[] =>
   Array.isArray(data) ? data.map((x) => toRow(x as Record<string, unknown>)).filter((r): r is FigiRow => r !== null) : []
 
-// Todas las cotizaciones de renta variable de cada ISIN (como mucho 10 por llamada). Un ISIN que no
-// existe da una lista vacía.
+// Todas las cotizaciones de renta variable de cada ISIN, de 10 en 10 (lo que admite una consulta
+// sin clave). Un ISIN que no existe da una lista vacía.
 export async function mapIsins(isins: string[]): Promise<Map<string, FigiRow[]>> {
-  const list = [...new Set(isins)].slice(0, 10)
+  const list = [...new Set(isins)].slice(0, 20)
   const out = new Map<string, FigiRow[]>()
-  if (list.length === 0) return out
-  const res = await post('/mapping', list.map((idValue) => ({ idType: 'ID_ISIN', idValue, marketSecDes: 'Equity' })))
-  if (!Array.isArray(res)) throw new FigiError('OpenFIGI ha dado una respuesta que no entiendo.')
-  list.forEach((isin, i) => out.set(isin, rows((res[i] as { data?: unknown } | undefined)?.data)))
+  for (let i = 0; i < list.length; i += 10) {
+    const chunk = list.slice(i, i + 10)
+    const res = await post('/mapping', chunk.map((idValue) => ({ idType: 'ID_ISIN', idValue, marketSecDes: 'Equity' })))
+    if (!Array.isArray(res)) throw new FigiError('OpenFIGI ha dado una respuesta que no entiendo.')
+    chunk.forEach((isin, j) => out.set(isin, rows((res[j] as { data?: unknown } | undefined)?.data)))
+  }
   return out
 }
 
